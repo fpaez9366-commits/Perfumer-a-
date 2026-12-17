@@ -1,5 +1,5 @@
 import {FormEvent,ReactNode,useEffect,useState} from 'react';
-import {CATS,Product,Settings,loadAll,money,sb} from './lib';
+import {CATS,Product,Settings,loadAll,money,sb,enOferta} from './lib';
 
 const inp='w-full border border-neutral-300 px-3 py-3 text-base outline-none focus:border-black';
 const btn='bg-black px-4 py-3 text-sm text-white disabled:opacity-50';
@@ -61,7 +61,7 @@ function Panel(){
       {!items.length&&<p className="py-10 text-center text-neutral-500">Todavía no cargaste perfumes.</p>}
       <ul className="divide-y divide-neutral-200">{items.map(p=><li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
         <div className="h-16 w-12 shrink-0 bg-neutral-100">{p.images[0]&&<img src={p.images[0]} alt="" className="h-full w-full object-cover"/>}</div>
-        <div className="min-w-0 flex-1"><p className="truncate font-medium">{p.name}</p><p className="text-sm text-neutral-500">{p.brand} · {money(p.price)}</p></div>
+        <div className="min-w-0 flex-1"><p className="truncate font-medium">{p.name}</p><p className="text-sm text-neutral-500">{p.brand} · {money(p.price)}{enOferta(p)&&<span className="ml-2 bg-red-700 px-2 text-xs text-white">Oferta {money(p.offer_price as number)}</span>}</p></div>
         <div className="flex flex-wrap gap-2 text-sm">
           <button className="border border-neutral-300 px-3 py-2" onClick={()=>patch(p,'available')}>{p.available?'Disponible':'Agotado'}</button>
           <button className="border border-neutral-300 px-3 py-2" onClick={()=>patch(p,'featured')}>{p.featured?'★ Destacado':'☆ Destacar'}</button>
@@ -72,7 +72,7 @@ function Panel(){
 }
 
 function Form({p,done,cancel,flash}:{p:Partial<Product>;done:()=>void;cancel:()=>void;flash:(t:string)=>void}){
-  const[f,setF]=useState({name:p.name??'',brand:p.brand??'',price:p.price===undefined?'':String(p.price),description:p.description??'',categories:p.categories??[],available:p.available??true,featured:p.featured??false,images:p.images??[]});
+  const[f,setF]=useState({name:p.name??'',brand:p.brand??'',price:p.price===undefined?'':String(p.price),offer:p.offer_price==null?'':String(p.offer_price),description:p.description??'',categories:p.categories??[],available:p.available??true,featured:p.featured??false,images:p.images??[]});
   const[busy,setBusy]=useState(false);
   const set=(k:string,v:unknown)=>setF(x=>({...x,[k]:v}));
   const up=async(files:FileList|null)=>{
@@ -86,8 +86,9 @@ function Form({p,done,cancel,flash}:{p:Partial<Product>;done:()=>void;cancel:()=
     setBusy(false);
   };
   const save=async(ev:FormEvent)=>{
-    ev.preventDefault();if(!f.categories.length)return flash('Elegí al menos una categoría');setBusy(true);
-    const row={...f,name:f.name.trim(),brand:f.brand.trim(),price:Number(f.price)};
+    ev.preventDefault();if(!f.categories.length)return flash('Elegí al menos una categoría');
+    if(f.offer.trim()!==''&&!(Number(f.offer)>0&&Number(f.offer)<Number(f.price)))return flash('El precio de oferta tiene que ser menor al precio normal');setBusy(true);
+    const{offer,...rest}=f;const row={...rest,name:f.name.trim(),brand:f.brand.trim(),price:Number(f.price),offer_price:offer.trim()===''?null:Number(offer)};
     const{error}=p.id?await sb.from('products').update(row).eq('id',p.id):await sb.from('products').insert(row);
     setBusy(false);if(error)return flash('Error: '+error.message);flash('Guardado ✓');done();
   };
@@ -96,6 +97,7 @@ function Form({p,done,cancel,flash}:{p:Partial<Product>;done:()=>void;cancel:()=
     <L t="Nombre del perfume"><input className={inp} required value={f.name} onChange={e=>set('name',e.target.value)}/></L>
     <L t="Marca"><input className={inp} required value={f.brand} onChange={e=>set('brand',e.target.value)}/></L>
     <L t="Precio (ARS)"><input className={inp} required type="number" min="0" inputMode="decimal" value={f.price} onChange={e=>set('price',e.target.value)}/></L>
+    <L t="Precio de oferta (opcional: dejalo vacío si no está en oferta)"><input className={inp} type="number" min="0" inputMode="decimal" value={f.offer} onChange={e=>set('offer',e.target.value)}/></L>
     <L t="Descripción"><textarea className={inp} rows={3} value={f.description} onChange={e=>set('description',e.target.value)}/></L>
     <div className="text-sm"><span className="mb-2 block text-neutral-600">Categorías (podés elegir varias)</span><div className="space-y-2">{CATS.map(c=><label key={c} className="flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={f.categories.includes(c)} onChange={e=>set('categories',e.target.checked?[...f.categories,c]:f.categories.filter(x=>x!==c))}/>{c}</label>)}</div></div>
     <L t="Fotografías (podés elegir varias)"><input className={inp} type="file" accept="image/*" multiple onChange={e=>up(e.target.files)}/></L>

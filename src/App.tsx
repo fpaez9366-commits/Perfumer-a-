@@ -1,7 +1,8 @@
 import {useEffect,useMemo,useState} from 'react';
 import {Admin} from './Admin';
-import {CATS,Product,Settings,loadAll,money,useCart,wa} from './lib';
-import {CartPanel,Detail} from './Extras';
+import {CATS,Product,Settings,loadAll,money,useCart,wa,enOferta,precio} from './lib';
+import {CartPanel,Detail,Price} from './Extras';
+import {Countdown,GorroP,Snow,useNavidad} from './Navidad';
 
 const sel='border border-neutral-300 bg-white px-3 py-3 text-base';
 const grid='grid grid-cols-2 gap-x-3 gap-y-10 lg:grid-cols-3 xl:grid-cols-4';
@@ -13,11 +14,12 @@ function Card({p,s,open,add}:{p:Product;s:Settings;open:(p:Product)=>void;add:(i
       {p.images[1]&&p.available&&<img src={p.images[1]} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-0 transition duration-500 group-hover:opacity-100"/>}
       {!p.available&&<span className="absolute left-2 top-2 bg-black px-2 py-1 text-xs text-white">Agotado</span>}
       {p.featured&&p.available&&<span className="absolute left-2 top-2 bg-white px-2 py-1 text-xs">Destacado</span>}
+      {enOferta(p)&&p.available&&<span className="absolute right-2 top-2 bg-red-700 px-2 py-1 text-xs text-white">Oferta</span>}
     </div>
     <p className="mt-3 text-sm text-neutral-500">{p.brand} · {p.categories.join(', ')}</p>
     <h3 onClick={()=>open(p)} className="cursor-pointer font-serif text-xl font-semibold leading-tight">{p.name}</h3>
     <p className="mt-1 line-clamp-2 text-sm text-neutral-600">{p.description}</p>
-    <p className="mt-2 font-medium">{money(p.price)}</p>
+    <p className="mt-2 font-medium"><Price p={p}/></p>
     {p.available&&<button onClick={()=>add(p.id)} className="mt-3 block w-full bg-black py-3 text-sm text-white transition hover:bg-neutral-600">Agregar al carrito</button>}
     {s.whatsapp&&<a href={wa(s,`Hola, estoy interesado en el perfume ${p.name}. ¿Me podrías brindar más información?`)} target="_blank" rel="noreferrer" className="mt-2 block border border-black py-3 text-center text-sm transition hover:bg-neutral-100">Consultar por WhatsApp</a>}
   </article>;
@@ -28,23 +30,26 @@ function Shop(){
   const[err,setErr]=useState(false),[menu,setMenu]=useState(false);
   const[q,setQ]=useState(''),[cat,setCat]=useState(''),[brand,setBrand]=useState(''),[sort,setSort]=useState('');
   const cart=useCart(),[open,setOpen]=useState<Product|null>(null),[cartOpen,setCartOpen]=useState(false);
+  const nav=useNavidad();
   useEffect(()=>{loadAll().then(x=>{setD(x);document.title=x.settings.store_name}).catch(()=>setErr(true))},[]);
-  const list=useMemo(()=>(d?.products??[]).filter(p=>(p.name+' '+p.brand).toLowerCase().includes(q.toLowerCase())&&(!cat||p.categories.includes(cat))&&(!brand||p.brand===brand))
-    .sort((a,b)=>Number(b.featured)-Number(a.featured)||(sort==='asc'?a.price-b.price:sort==='desc'?b.price-a.price:0)),[d,q,cat,brand,sort]);
+  const list=useMemo(()=>(d?.products??[]).filter(p=>(p.name+' '+p.brand).toLowerCase().includes(q.toLowerCase())&&(!cat||p.categories.includes(cat)||(cat==='Ofertas'&&enOferta(p)))&&(!brand||p.brand===brand))
+    .sort((a,b)=>Number(b.featured)-Number(a.featured)||(sort==='asc'?precio(a)-precio(b):sort==='desc'?precio(b)-precio(a):0)),[d,q,cat,brand,sort]);
   if(err)return <p className="p-10 text-center">No pudimos cargar el catálogo. Revisá tu conexión y recargá la página.</p>;
   if(!d)return <p className="p-10 text-center text-neutral-500">Cargando…</p>;
   const{products:ps,settings:s}=d;
   const brands=[...new Set(ps.map(p=>p.brand))].sort();
   const feat=ps.filter(p=>p.featured&&p.available).slice(0,4),news=ps.slice(0,4);
+  const ofertas=ps.filter(p=>enOferta(p)&&p.available);
   const heroImg=(feat[0]??ps.find(p=>p.images[0]))?.images[0];
-  const links:[string,string][]=[['Inicio','#inicio'],['Destacados','#destacados'],['Novedades','#novedades'],['Catálogo','#catalogo'],['Contacto','#contacto']];
+  const links:[string,string][]=[['Inicio','#inicio'],...(ofertas.length?[['Ofertas','#ofertas'] as [string,string]]:[]),['Destacados','#destacados'],['Novedades','#novedades'],['Catálogo','#catalogo'],['Contacto','#contacto']];
   const ig=s.instagram.replace('@','');
   return <div id="inicio">
+    {nav&&<Snow/>}
     {open&&<Detail p={open} s={s} onClose={()=>setOpen(null)} onAdd={cart.add}/>}
     {cartOpen&&<CartPanel products={ps} cart={cart.c} setQty={cart.setQty} clear={cart.clear} s={s} onClose={()=>setCartOpen(false)}/>}
     <header className="sticky top-0 z-20 border-b border-neutral-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
-        <a href="#inicio" className="font-serif text-2xl font-semibold">{s.store_name}</a>
+        <a href="#inicio" className="flex items-center gap-2 font-serif text-2xl font-semibold">{nav&&<GorroP/>}{s.store_name}</a>
         <nav className="hidden gap-8 text-sm md:flex">{links.map(([t,h])=><a key={h} href={h} className="hover:text-neutral-500">{t}</a>)}</nav>
         <div className="flex items-center gap-1"><button onClick={()=>setCartOpen(true)} className="px-3 py-2 text-sm">Carrito ({Object.values(cart.c).reduce((a,b)=>a+b,0)})</button><button className="p-2 md:hidden" aria-label="Menú" onClick={()=>setMenu(!menu)}>{menu?'✕':'☰'}</button></div>
       </div>
@@ -52,12 +57,15 @@ function Shop(){
     </header>
     <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 md:grid-cols-2 md:py-20">
       <div>
+        {nav&&<p className="mb-3 text-red-700">Felices fiestas</p>}
         <h1 className="font-serif text-5xl font-semibold leading-none md:text-7xl">Descubrí tu próxima fragancia</h1>
         <p className="mt-5 max-w-md text-lg text-neutral-600">Explorá nuestro catálogo y consultá por WhatsApp el perfume que más te guste.</p>
         <a href="#catalogo" className="mt-8 inline-block bg-black px-8 py-4 text-white transition hover:bg-neutral-600">Ver catálogo</a>
       </div>
       <div className="aspect-[4/3] overflow-hidden bg-neutral-100">{heroImg&&<img src={heroImg} alt="" className="h-full w-full object-cover"/>}</div>
     </section>
+    {nav&&<Countdown/>}
+    {ofertas.length>0&&<section id="ofertas" className="mx-auto max-w-7xl px-4 py-12"><h2 className="mb-6 font-serif text-3xl font-semibold">Ofertas y promociones</h2><div className={grid}>{ofertas.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></section>}
     {feat.length>0&&<section id="destacados" className="mx-auto max-w-7xl px-4 py-12"><h2 className="mb-6 font-serif text-3xl font-semibold">Productos destacados</h2><div className={grid}>{feat.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></section>}
     {news.length>0&&<section id="novedades" className="mx-auto max-w-7xl px-4 py-12"><h2 className="mb-6 font-serif text-3xl font-semibold">Novedades</h2><div className={grid}>{news.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></section>}
     <section id="catalogo" className="mx-auto max-w-7xl px-4 py-12">

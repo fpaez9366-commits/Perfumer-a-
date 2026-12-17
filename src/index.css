@@ -2,3 +2,10 @@
 @theme{--font-serif:"Cormorant Garamond",Georgia,serif;--font-sans:Inter,system-ui,sans-serif;}
 html{scroll-behavior:smooth}body{font-family:var(--font-sans);color:#111;background:#fff}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+body.navidad .bg-black{background-color:#9b1c1c}
+body.navidad footer.bg-black{background-color:#14532d}
+body.navidad .hover\:bg-neutral-600:hover{background-color:#7f1717}
+body.navidad .border-black{border-color:#9b1c1c}
+.nieve{position:absolute;top:-2rem;color:#a5c4e0;opacity:.85;animation:caer linear infinite}
+@keyframes caer{to{transform:translateY(110vh) rotate(180deg)}}
+@media(prefers-reduced-motion:reduce){.nieve{display:none}}

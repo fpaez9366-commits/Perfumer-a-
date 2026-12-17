@@ -1,5 +1,9 @@
 import {PointerEvent,useState} from 'react';
-import {Product,Settings,money,wa} from './lib';
+import {Product,Settings,enOferta,money,precio,wa} from './lib';
+
+export function Price({p}:{p:Product}){
+  return enOferta(p)?<><span className="mr-2 text-neutral-400 line-through">{money(p.price)}</span><span className="text-red-700">{money(p.offer_price as number)}</span></>:<>{money(p.price)}</>;
+}
 
 export function Detail({p,s,onClose,onAdd}:{p:Product;s:Settings;onClose:()=>void;onAdd:(id:string)=>void}){
   const[i,setI]=useState(0),[zoom,setZoom]=useState(false),[o,setO]=useState('50% 50%'),[added,setAdded]=useState(false);
@@ -19,7 +23,7 @@ export function Detail({p,s,onClose,onAdd}:{p:Product;s:Settings;onClose:()=>voi
         <p className="text-sm text-neutral-500">{p.brand}</p>
         <h2 className="font-serif text-4xl font-semibold leading-tight">{p.name}</h2>
         <p className="mt-2 text-sm text-neutral-500">{p.categories.join(', ')}</p>
-        <p className="mt-4 text-2xl">{money(p.price)}</p>
+        <p className="mt-4 text-2xl"><Price p={p}/></p>
         <p className="mt-4 whitespace-pre-line text-neutral-700">{p.description}</p>
         {p.available?<button onClick={add} className="mt-6 block w-full bg-black py-4 text-white">{added?'Agregado ✓':'Agregar al carrito'}</button>:<p className="mt-6 bg-neutral-100 py-4 text-center">Agotado</p>}
         {s.whatsapp&&<a href={wa(s,`Hola, estoy interesado en el perfume ${p.name}. ¿Me podrías brindar más información?`)} target="_blank" rel="noreferrer" className="mt-2 block border border-black py-4 text-center">Consultar por WhatsApp</a>}
@@ -30,8 +34,8 @@ export function Detail({p,s,onClose,onAdd}:{p:Product;s:Settings;onClose:()=>voi
 
 export function CartPanel({products,cart,setQty,clear,s,onClose}:{products:Product[];cart:Record<string,number>;setQty:(id:string,n:number)=>void;clear:()=>void;s:Settings;onClose:()=>void}){
   const rows=products.filter(p=>cart[p.id]&&p.available);
-  const total=rows.reduce((a,p)=>a+p.price*cart[p.id],0);
-  const msg=`Hola, quiero hacer este pedido:\n${rows.map(p=>`• ${cart[p.id]} x ${p.name} (${p.brand}) - ${money(p.price*cart[p.id])}`).join('\n')}\nTotal: ${money(total)}`;
+  const total=rows.reduce((a,p)=>a+precio(p)*cart[p.id],0);
+  const msg=`Hola, quiero hacer este pedido:\n${rows.map(p=>`• ${cart[p.id]} x ${p.name} (${p.brand}) - ${money(precio(p)*cart[p.id])}`).join('\n')}\nTotal: ${money(total)}`;
   return <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
     <aside onClick={e=>e.stopPropagation()} className="flex h-full w-full max-w-md flex-col bg-white p-4">
       <div className="flex items-center justify-between"><h2 className="font-serif text-2xl font-semibold">Tu carrito</h2><button onClick={onClose} className="px-3 py-2">✕</button></div>
@@ -39,7 +43,7 @@ export function CartPanel({products,cart,setQty,clear,s,onClose}:{products:Produ
         {!rows.length&&<p className="py-10 text-center text-neutral-500">Todavía no agregaste perfumes.</p>}
         {rows.map(p=><div key={p.id} className="flex items-center gap-3 py-3">
           <img src={p.images[0]} alt="" className="h-16 w-12 bg-neutral-100 object-cover"/>
-          <div className="min-w-0 flex-1"><p className="truncate font-medium">{p.name}</p><p className="text-sm text-neutral-500">{money(p.price)}</p></div>
+          <div className="min-w-0 flex-1"><p className="truncate font-medium">{p.name}</p><p className="text-sm text-neutral-500"><Price p={p}/></p></div>
           <div className="flex items-center gap-2"><button className="h-9 w-9 border border-neutral-300" onClick={()=>setQty(p.id,cart[p.id]-1)}>−</button><span>{cart[p.id]}</span><button className="h-9 w-9 border border-neutral-300" onClick={()=>setQty(p.id,cart[p.id]+1)}>+</button></div>
         </div>)}
       </div>
