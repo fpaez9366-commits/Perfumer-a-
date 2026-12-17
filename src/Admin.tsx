@@ -1,5 +1,6 @@
 import {FormEvent,ReactNode,useEffect,useState} from 'react';
-import {CATS,Product,Settings,loadAll,money,sb,enOferta} from './lib';
+import {CATS,Product,Settings,loadAll,money,sb,enOferta,Promo} from './lib';
+import {AdminOfertas} from './Ofertas';
 
 const inp='w-full border border-neutral-300 px-3 py-3 text-base outline-none focus:border-black';
 const btn='bg-black px-4 py-3 text-sm text-white disabled:opacity-50';
@@ -39,10 +40,10 @@ function Login({msg,setMsg,onDone}:{msg:string;setMsg:(m:string)=>void;onDone:()
 }
 
 function Panel(){
-  const[items,setItems]=useState<Product[]>([]),[st,setSt]=useState<Settings|null>(null);
-  const[edit,setEdit]=useState<Partial<Product>|null>(null),[tab,setTab]=useState<'p'|'s'>('p'),[msg,setMsg]=useState('');
+  const[items,setItems]=useState<Product[]>([]),[st,setSt]=useState<Settings|null>(null),[promos,setPromos]=useState<Promo[]>([]);
+  const[edit,setEdit]=useState<Partial<Product>|null>(null),[tab,setTab]=useState<'p'|'s'|'o'>('p'),[msg,setMsg]=useState('');
   const flash=(t:string)=>{setMsg(t);setTimeout(()=>setMsg(''),3000)};
-  const reload=()=>loadAll().then(d=>{setItems(d.products);setSt(d.settings)}).catch(()=>flash('Error al cargar datos'));
+  const reload=()=>loadAll().then(d=>{setItems(d.products);setSt(d.settings);setPromos(d.promos)}).catch(()=>flash('Error al cargar datos'));
   useEffect(()=>{reload()},[]);
   const patch=async(p:Product,k:'available'|'featured')=>{const{error}=await sb.from('products').update({[k]:!p[k]}).eq('id',p.id);error?flash('Error: '+error.message):(flash('Guardado ✓'),reload())};
   const del=async(p:Product)=>{if(!confirm(`¿Eliminar ${p.name}?`))return;const{error}=await sb.from('products').delete().eq('id',p.id);error?flash('Error: '+error.message):(flash('Eliminado ✓'),reload())};
@@ -54,7 +55,8 @@ function Panel(){
       <h1 className="font-serif text-3xl font-semibold">Administración</h1>
       <div className="flex gap-2 text-sm"><a href="#inicio" className="border border-neutral-300 px-4 py-3">Ver catálogo</a><button className="border border-neutral-300 px-4 py-3" onClick={async()=>{await sb.auth.signOut();location.reload()}}>Cerrar sesión</button></div>
     </div>
-    <div className="mb-6 flex gap-2 text-sm">{([['p','Perfumes'],['s','Datos del local']] as const).map(([k,t])=><button key={k} onClick={()=>setTab(k)} className={`px-4 py-3 ${tab===k?'bg-black text-white':'border border-neutral-300'}`}>{t}</button>)}</div>
+    <div className="mb-6 flex gap-2 text-sm">{([['p','Perfumes'],['o','Ofertas'],['s','Datos del local']] as const).map(([k,t])=><button key={k} onClick={()=>setTab(k)} className={`px-4 py-3 ${tab===k?'bg-black text-white':'border border-neutral-300'}`}>{t}</button>)}</div>
+    {tab==='o'&&<AdminOfertas items={items} promos={promos} flash={flash} reload={reload}/>}
     {tab==='s'&&st&&<form onSubmit={saveSt} className="space-y-4">{keys.map(([k,t])=><L key={k} t={t}><input className={inp} value={st[k]??''} onChange={e=>setSt({...st,[k]:e.target.value})}/></L>)}<button className={btn}>Guardar cambios</button></form>}
     {tab==='p'&&(edit?<Form key={edit.id??'new'} p={edit} flash={flash} done={()=>{setEdit(null);reload()}} cancel={()=>setEdit(null)}/>:<>
       <button className={btn+' mb-4'} onClick={()=>setEdit({})}>Agregar perfume</button>
@@ -72,7 +74,7 @@ function Panel(){
 }
 
 function Form({p,done,cancel,flash}:{p:Partial<Product>;done:()=>void;cancel:()=>void;flash:(t:string)=>void}){
-  const[f,setF]=useState({name:p.name??'',brand:p.brand??'',price:p.price===undefined?'':String(p.price),offer:p.offer_price==null?'':String(p.offer_price),description:p.description??'',categories:p.categories??[],available:p.available??true,featured:p.featured??false,images:p.images??[]});
+  const[f,setF]=useState({name:p.name??'',brand:p.brand??'',price:p.price===undefined?'':String(p.price),description:p.description??'',categories:p.categories??[],available:p.available??true,featured:p.featured??false,images:p.images??[]});
   const[busy,setBusy]=useState(false);
   const set=(k:string,v:unknown)=>setF(x=>({...x,[k]:v}));
   const up=async(files:FileList|null)=>{
@@ -86,9 +88,8 @@ function Form({p,done,cancel,flash}:{p:Partial<Product>;done:()=>void;cancel:()=
     setBusy(false);
   };
   const save=async(ev:FormEvent)=>{
-    ev.preventDefault();if(!f.categories.length)return flash('Elegí al menos una categoría');
-    if(f.offer.trim()!==''&&!(Number(f.offer)>0&&Number(f.offer)<Number(f.price)))return flash('El precio de oferta tiene que ser menor al precio normal');setBusy(true);
-    const{offer,...rest}=f;const row={...rest,name:f.name.trim(),brand:f.brand.trim(),price:Number(f.price),offer_price:offer.trim()===''?null:Number(offer)};
+    ev.preventDefault();if(!f.categories.length)return flash('Elegí al menos una categoría');setBusy(true);
+    const row={...f,name:f.name.trim(),brand:f.brand.trim(),price:Number(f.price)};
     const{error}=p.id?await sb.from('products').update(row).eq('id',p.id):await sb.from('products').insert(row);
     setBusy(false);if(error)return flash('Error: '+error.message);flash('Guardado ✓');done();
   };
@@ -97,7 +98,6 @@ function Form({p,done,cancel,flash}:{p:Partial<Product>;done:()=>void;cancel:()=
     <L t="Nombre del perfume"><input className={inp} required value={f.name} onChange={e=>set('name',e.target.value)}/></L>
     <L t="Marca"><input className={inp} required value={f.brand} onChange={e=>set('brand',e.target.value)}/></L>
     <L t="Precio (ARS)"><input className={inp} required type="number" min="0" inputMode="decimal" value={f.price} onChange={e=>set('price',e.target.value)}/></L>
-    <L t="Precio de oferta (opcional: dejalo vacío si no está en oferta)"><input className={inp} type="number" min="0" inputMode="decimal" value={f.offer} onChange={e=>set('offer',e.target.value)}/></L>
     <L t="Descripción"><textarea className={inp} rows={3} value={f.description} onChange={e=>set('description',e.target.value)}/></L>
     <div className="text-sm"><span className="mb-2 block text-neutral-600">Categorías (podés elegir varias)</span><div className="space-y-2">{CATS.map(c=><label key={c} className="flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={f.categories.includes(c)} onChange={e=>set('categories',e.target.checked?[...f.categories,c]:f.categories.filter(x=>x!==c))}/>{c}</label>)}</div></div>
     <L t="Fotografías (podés elegir varias)"><input className={inp} type="file" accept="image/*" multiple onChange={e=>up(e.target.files)}/></L>

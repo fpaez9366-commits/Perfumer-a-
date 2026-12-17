@@ -1,8 +1,9 @@
 import {useEffect,useMemo,useState} from 'react';
 import {Admin} from './Admin';
-import {CATS,Product,Settings,loadAll,money,useCart,wa,enOferta,precio} from './lib';
+import {CATS,Product,Settings,loadAll,money,useCart,wa,enOferta,precio,Promo} from './lib';
 import {CartPanel,Detail,Price} from './Extras';
 import {Countdown,GorroP,Snow,useNavidad} from './Navidad';
+import {Timer} from './Ofertas';
 
 const sel='border border-neutral-300 bg-white px-3 py-3 text-base';
 const grid='grid grid-cols-2 gap-x-3 gap-y-10 lg:grid-cols-3 xl:grid-cols-4';
@@ -26,7 +27,7 @@ function Card({p,s,open,add}:{p:Product;s:Settings;open:(p:Product)=>void;add:(i
 }
 
 function Shop(){
-  const[d,setD]=useState<{products:Product[];settings:Settings}|null>(null);
+  const[d,setD]=useState<{products:Product[];settings:Settings;vig:Promo[]}|null>(null);
   const[err,setErr]=useState(false),[menu,setMenu]=useState(false);
   const[q,setQ]=useState(''),[cat,setCat]=useState(''),[brand,setBrand]=useState(''),[sort,setSort]=useState('');
   const cart=useCart(),[open,setOpen]=useState<Product|null>(null),[cartOpen,setCartOpen]=useState(false);
@@ -36,12 +37,12 @@ function Shop(){
     .sort((a,b)=>Number(b.featured)-Number(a.featured)||(sort==='asc'?precio(a)-precio(b):sort==='desc'?precio(b)-precio(a):0)),[d,q,cat,brand,sort]);
   if(err)return <p className="p-10 text-center">No pudimos cargar el catálogo. Revisá tu conexión y recargá la página.</p>;
   if(!d)return <p className="p-10 text-center text-neutral-500">Cargando…</p>;
-  const{products:ps,settings:s}=d;
+  const{products:ps,settings:s,vig}=d;
   const brands=[...new Set(ps.map(p=>p.brand))].sort();
   const feat=ps.filter(p=>p.featured&&p.available).slice(0,4),news=ps.slice(0,4);
-  const ofertas=ps.filter(p=>enOferta(p)&&p.available);
+  const bloques=vig.map(v=>({v,items:ps.filter(p=>p.available&&v.product_ids.includes(p.id))})).filter(b=>b.items.length>0);
   const heroImg=(feat[0]??ps.find(p=>p.images[0]))?.images[0];
-  const links:[string,string][]=[['Inicio','#inicio'],...(ofertas.length?[['Ofertas','#ofertas'] as [string,string]]:[]),['Destacados','#destacados'],['Novedades','#novedades'],['Catálogo','#catalogo'],['Contacto','#contacto']];
+  const links:[string,string][]=[...(bloques.length?[['Ofertas','#ofertas'] as [string,string]]:[]),['Inicio','#inicio'],['Destacados','#destacados'],['Novedades','#novedades'],['Catálogo','#catalogo'],['Contacto','#contacto']];
   const ig=s.instagram.replace('@','');
   return <div id="inicio">
     {nav&&<Snow/>}
@@ -51,21 +52,22 @@ function Shop(){
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
         <a href="#inicio" className="flex items-center gap-2 font-serif text-2xl font-semibold">{nav&&<GorroP/>}{s.store_name}</a>
         <nav className="hidden gap-8 text-sm md:flex">{links.map(([t,h])=><a key={h} href={h} className="hover:text-neutral-500">{t}</a>)}</nav>
-        <div className="flex items-center gap-1"><button onClick={()=>setCartOpen(true)} className="px-3 py-2 text-sm">Carrito ({Object.values(cart.c).reduce((a,b)=>a+b,0)})</button><button className="p-2 md:hidden" aria-label="Menú" onClick={()=>setMenu(!menu)}>{menu?'✕':'☰'}</button></div>
+        <div className="flex items-center gap-1">{bloques.length>0&&<a href="#ofertas" className="px-3 py-2 text-sm font-medium text-red-700">Ofertas</a>}<button onClick={()=>setCartOpen(true)} className="px-3 py-2 text-sm">Carrito ({Object.values(cart.c).reduce((a,b)=>a+b,0)})</button><button className="p-2 md:hidden" aria-label="Menú" onClick={()=>setMenu(!menu)}>{menu?'✕':'☰'}</button></div>
       </div>
       {menu&&<nav className="flex flex-col border-t border-neutral-200 md:hidden">{links.map(([t,h])=><a key={h} href={h} onClick={()=>setMenu(false)} className="px-4 py-4">{t}</a>)}</nav>}
     </header>
+    {bloques.map(({v,items},i)=><section key={v.id} id={i===0?'ofertas':undefined} className="mx-auto max-w-7xl px-4 pt-10"><div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h2 className="font-serif text-3xl font-semibold">{v.name} <span className="ml-2 bg-red-700 px-2 py-1 align-middle font-sans text-sm text-white">{v.discount}% off</span></h2>{v.ends_at&&<Timer to={v.ends_at}/>}</div><div className={grid}>{items.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></section>)}
     <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 md:grid-cols-2 md:py-20">
       <div>
         {nav&&<p className="mb-3 text-red-700">Felices fiestas</p>}
         <h1 className="font-serif text-5xl font-semibold leading-none md:text-7xl">Descubrí tu próxima fragancia</h1>
         <p className="mt-5 max-w-md text-lg text-neutral-600">Explorá nuestro catálogo y consultá por WhatsApp el perfume que más te guste.</p>
-        <a href="#catalogo" className="mt-8 inline-block bg-black px-8 py-4 text-white transition hover:bg-neutral-600">Ver catálogo</a>
+        <div className="mt-8 flex flex-wrap gap-3"><a href="#catalogo" className="inline-block bg-black px-8 py-4 text-white transition hover:bg-neutral-600">Ver catálogo</a>{bloques.length>0&&<a href="#ofertas" className="inline-block border border-black px-8 py-4 transition hover:bg-neutral-100">Ver ofertas</a>}</div>
       </div>
       <div className="aspect-[4/3] overflow-hidden bg-neutral-100">{heroImg&&<img src={heroImg} alt="" className="h-full w-full object-cover"/>}</div>
     </section>
     {nav&&<Countdown/>}
-    {ofertas.length>0&&<section id="ofertas" className="mx-auto max-w-7xl px-4 py-12"><h2 className="mb-6 font-serif text-3xl font-semibold">Ofertas y promociones</h2><div className={grid}>{ofertas.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></section>}
+    
     {feat.length>0&&<section id="destacados" className="mx-auto max-w-7xl px-4 py-12"><h2 className="mb-6 font-serif text-3xl font-semibold">Productos destacados</h2><div className={grid}>{feat.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></section>}
     {news.length>0&&<section id="novedades" className="mx-auto max-w-7xl px-4 py-12"><h2 className="mb-6 font-serif text-3xl font-semibold">Novedades</h2><div className={grid}>{news.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></section>}
     <section id="catalogo" className="mx-auto max-w-7xl px-4 py-12">

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 
 const FIN=new Date('2027-01-08T23:59:59-03:00').getTime();
-const METAS:[string,string][]=[['la Navidad','2026-12-25T00:00:00-03:00'],['el Año Nuevo','2027-01-01T00:00:00-03:00'],['el fin de las ofertas','2027-01-08T23:59:59-03:00']];
+const METAS:[string,string][]=[['la Navidad','2026-12-25T00:00:00-03:00'],['el Año Nuevo','2027-01-01T00:00:00-03:00']];
 
 export function useNavidad(){
   const on=Date.now()<FIN;
