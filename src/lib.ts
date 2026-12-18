@@ -12,7 +12,7 @@ export async function loadAll(){
   if(p.error||s.error)throw new Error('load');
   const promos=(r.error?[]:r.data) as Promo[];
   const vig=promos.filter(promoVigente);
-  const products=(p.data as Product[]).map(x=>{const d=Math.max(0,...vig.filter(v=>v.product_ids.includes(x.id)).map(v=>Number(v.discount)));return{...x,offer_price:d>0?Math.round(x.price*(1-d/100)):null}});
+  const products=(p.data as Product[]).map(x=>{const o=vig.map(v=>Number(v.prices?.[x.id])).filter(n=>n>0&&n<x.price);return{...x,offer_price:o.length?Math.min(...o):null}});
   return{products,settings:s.data as Settings,promos,vig};
 }
 
@@ -25,5 +25,5 @@ export function useCart(){
 }
 export const enOferta=(p:Product)=>p.offer_price!=null&&p.offer_price>0&&p.offer_price<p.price;
 export const precio=(p:Product)=>enOferta(p)?(p.offer_price as number):p.price;
-export type Promo={id:string;name:string;discount:number;ends_at:string|null;active:boolean;product_ids:string[]};
+export type Promo={id:string;name:string;prices:Record<string,number>;ends_at:string|null;active:boolean;product_ids:string[]};
 export const promoVigente=(x:Promo)=>x.active&&(!x.ends_at||new Date(x.ends_at).getTime()>Date.now());

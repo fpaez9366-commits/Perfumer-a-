@@ -23,7 +23,7 @@ export function AdminOfertas({items,promos,flash,reload}:{items:Product[];promos
     <button className={btn+' mb-4'} onClick={()=>setE({})}>Crear oferta</button>
     {!promos.length&&<p className="py-10 text-center text-neutral-500">Todavía no creaste ofertas.</p>}
     <ul className="divide-y divide-neutral-200">{promos.map(x=><li key={x.id} className="flex flex-wrap items-center gap-3 py-3">
-      <div className="min-w-0 flex-1"><p className="font-medium">{x.name} · {x.discount}% de descuento</p>
+      <div className="min-w-0 flex-1"><p className="font-medium">{x.name}</p>
         <p className="text-sm text-neutral-500">{x.product_ids.length} perfumes · {x.ends_at?`termina ${new Date(x.ends_at).toLocaleString('es-AR')}`:'sin fecha de fin'} · {promoVigente(x)?'Activa':'Inactiva'}</p></div>
       <div className="flex gap-2 text-sm"><button className="border border-neutral-300 px-3 py-2" onClick={()=>setE(x)}>Editar</button><button className="border border-red-300 px-3 py-2 text-red-700" onClick={()=>del(x)}>Eliminar</button></div>
     </li>)}</ul>
@@ -31,33 +31,37 @@ export function AdminOfertas({items,promos,flash,reload}:{items:Product[];promos
 }
 
 function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[];flash:(t:string)=>void;done:()=>void;cancel:()=>void}){
-  const[f,setF]=useState({name:p.name??'',discount:p.discount==null?'':String(p.discount),ends:p.ends_at?toLocal(p.ends_at):'',active:p.active??true,ids:p.product_ids??[]});
+  const[f,setF]=useState({name:p.name??'',ends:p.ends_at?toLocal(p.ends_at):'',active:p.active??true,prices:Object.fromEntries(Object.entries(p.prices??{}).map(([k,v])=>[k,String(v)])) as Record<string,string>});
   const[busy,setBusy]=useState(false);
-  const d=Number(f.discount);
-  const toggle=(id:string)=>setF(x=>({...x,ids:x.ids.includes(id)?x.ids.filter(i=>i!==id):[...x.ids,id]}));
+  const toggle=(id:string)=>setF(x=>{const n={...x.prices};if(id in n)delete n[id];else n[id]='';return{...x,prices:n}});
+  const setPrice=(id:string,v:string)=>setF(x=>({...x,prices:{...x.prices,[id]:v}}));
   const save=async(ev:FormEvent)=>{
     ev.preventDefault();
-    if(!(d>0&&d<100))return flash('El descuento tiene que estar entre 1 y 99');
-    if(!f.ids.length)return flash('Elegí al menos un perfume');
+    const ids=Object.keys(f.prices);
+    if(!ids.length)return flash('Elegí al menos un perfume');
+    const sel=items.filter(x=>x.id in f.prices);
+    const falta=sel.find(x=>!(Number(f.prices[x.id])>0));
+    if(falta)return flash('Poné el precio de oferta de '+falta.name);
+    const alto=sel.find(x=>Number(f.prices[x.id])>=x.price);
+    if(alto)return flash('El precio de oferta de '+alto.name+' tiene que ser menor a '+money(alto.price));
     setBusy(true);
-    const row={name:f.name.trim(),discount:d,ends_at:f.ends?new Date(f.ends).toISOString():null,active:f.active,product_ids:f.ids};
+    const row={name:f.name.trim(),prices:Object.fromEntries(ids.map(i=>[i,Number(f.prices[i])])),product_ids:ids,ends_at:f.ends?new Date(f.ends).toISOString():null,active:f.active};
     const{error}=p.id?await sb.from('promos').update(row).eq('id',p.id):await sb.from('promos').insert(row);
     setBusy(false);if(error)return flash('Error: '+error.message);flash('Guardado ✓');done();
   };
   return <form onSubmit={save} className="space-y-4">
     <h2 className="font-serif text-2xl font-semibold">{p.id?'Editar oferta':'Crear oferta'}</h2>
     <label className="block text-sm"><span className="mb-1 block text-neutral-600">Nombre de la oferta (ej: Ofertas de Navidad)</span><input className={inp} required value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></label>
-    <label className="block text-sm"><span className="mb-1 block text-neutral-600">Descuento (%)</span><input className={inp} required type="number" min="1" max="99" inputMode="decimal" value={f.discount} onChange={e=>setF({...f,discount:e.target.value})}/></label>
     <label className="block text-sm"><span className="mb-1 block text-neutral-600">Termina el (para el temporizador; dejalo vacío si no tiene fin)</span><input className={inp} type="datetime-local" value={f.ends} onChange={e=>setF({...f,ends:e.target.value})}/></label>
     <label className="flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={f.active} onChange={e=>setF({...f,active:e.target.checked})}/>Oferta activa</label>
-    <div className="text-sm"><div className="mb-2 flex items-center justify-between"><span className="text-neutral-600">Perfumes en esta oferta ({f.ids.length})</span>
-      <span className="flex gap-2"><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setF({...f,ids:items.map(x=>x.id)})}>Todos</button><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setF({...f,ids:[]})}>Ninguno</button></span></div>
-      <div className="max-h-96 divide-y divide-neutral-100 overflow-y-auto border border-neutral-300 px-3">{items.map(x=><label key={x.id} className="flex items-center gap-3 py-2">
-        <input type="checkbox" className="h-5 w-5 shrink-0" checked={f.ids.includes(x.id)} onChange={()=>toggle(x.id)}/>
+    <div className="text-sm"><div className="mb-2 flex items-center justify-between"><span className="text-neutral-600">Tildá los perfumes y poné su precio de oferta ({Object.keys(f.prices).length})</span>
+      <span className="flex gap-2"><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setF({...f,prices:Object.fromEntries(items.map(x=>[x.id,f.prices[x.id]??'']))})}>Todos</button><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setF({...f,prices:{}})}>Ninguno</button></span></div>
+      <div className="max-h-96 divide-y divide-neutral-100 overflow-y-auto border border-neutral-300 px-3">{items.map(x=>{const on=x.id in f.prices;return <div key={x.id} className="flex items-center gap-3 py-2">
+        <input type="checkbox" className="h-5 w-5 shrink-0" checked={on} onChange={()=>toggle(x.id)} aria-label={x.name}/>
         <img src={x.images[0]} alt="" className="h-12 w-9 shrink-0 bg-neutral-100 object-cover"/>
-        <span className="min-w-0 flex-1 truncate">{x.name}</span>
-        <span className="text-neutral-500">{money(x.price)}{d>0&&d<100&&f.ids.includes(x.id)&&<b className="ml-1 text-red-700">→ {money(Math.round(x.price*(1-d/100)))}</b>}</span>
-      </label>)}</div></div>
+        <span className="min-w-0 flex-1"><span className="block truncate">{x.name}</span><span className="text-neutral-500">Precio normal {money(x.price)}</span></span>
+        {on&&<input className="w-28 border border-neutral-300 px-2 py-2" type="number" min="1" inputMode="decimal" placeholder="Precio oferta" value={f.prices[x.id]} onChange={e=>setPrice(x.id,e.target.value)}/>}
+      </div>})}</div></div>
     <div className="flex gap-2"><button className={btn} disabled={busy}>{busy?'Guardando…':'Guardar cambios'}</button><button type="button" className="border border-neutral-300 px-4 py-3 text-sm" onClick={cancel}>Cancelar</button></div>
   </form>;
 }
