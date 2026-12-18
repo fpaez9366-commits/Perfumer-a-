@@ -1,6 +1,6 @@
 import {FormEvent,ReactNode,useEffect,useState} from 'react';
 import {CATS,Product,Settings,loadAll,money,sb,enOferta,Promo} from './lib';
-import {AdminOfertas} from './Ofertas';
+import {AdminOfertas,AdminRegalo} from './Ofertas';
 
 const inp='w-full border border-neutral-300 px-3 py-3 text-base outline-none focus:border-black';
 const btn='bg-black px-4 py-3 text-sm text-white disabled:opacity-50';
@@ -41,7 +41,7 @@ function Login({msg,setMsg,onDone}:{msg:string;setMsg:(m:string)=>void;onDone:()
 
 function Panel(){
   const[items,setItems]=useState<Product[]>([]),[st,setSt]=useState<Settings|null>(null),[promos,setPromos]=useState<Promo[]>([]);
-  const[edit,setEdit]=useState<Partial<Product>|null>(null),[tab,setTab]=useState<'p'|'s'|'o'>('p'),[msg,setMsg]=useState('');
+  const[edit,setEdit]=useState<Partial<Product>|null>(null),[tab,setTab]=useState<'p'|'s'|'o'|'d'|'g'>('p'),[msg,setMsg]=useState('');
   const flash=(t:string)=>{setMsg(t);setTimeout(()=>setMsg(''),3000)};
   const reload=()=>loadAll().then(d=>{setItems(d.products);setSt(d.settings);setPromos(d.promos)}).catch(()=>flash('Error al cargar datos'));
   useEffect(()=>{reload()},[]);
@@ -55,8 +55,9 @@ function Panel(){
       <h1 className="font-serif text-3xl font-semibold">Administración</h1>
       <div className="flex gap-2 text-sm"><a href="#inicio" className="border border-neutral-300 px-4 py-3">Ver catálogo</a><button className="border border-neutral-300 px-4 py-3" onClick={async()=>{await sb.auth.signOut();location.reload()}}>Cerrar sesión</button></div>
     </div>
-    <div className="mb-6 flex gap-2 text-sm">{([['p','Perfumes'],['o','Ofertas'],['s','Datos del local']] as const).map(([k,t])=><button key={k} onClick={()=>setTab(k)} className={`px-4 py-3 ${tab===k?'bg-black text-white':'border border-neutral-300'}`}>{t}</button>)}</div>
-    {tab==='o'&&<AdminOfertas items={items} promos={promos} flash={flash} reload={reload}/>}
+    <div className="mb-6 flex gap-2 text-sm">{([['p','Perfumes'],['o','Ofertas'],['d','Descuentos'],['g','Regalo'],['s','Datos del local']] as const).map(([k,t])=><button key={k} onClick={()=>setTab(k)} className={`px-4 py-3 ${tab===k?'bg-black text-white':'border border-neutral-300'}`}>{t}</button>)}</div>
+    {(tab==='o'||tab==='d')&&<AdminOfertas tipo={tab==='d'?'descuento':'oferta'} items={items} promos={promos} flash={flash} reload={reload}/>}
+    {tab==='g'&&<AdminRegalo flash={flash}/>}
     {tab==='s'&&st&&<form onSubmit={saveSt} className="space-y-4">{keys.map(([k,t])=><L key={k} t={t}><input className={inp} value={st[k]??''} onChange={e=>setSt({...st,[k]:e.target.value})}/></L>)}<button className={btn}>Guardar cambios</button></form>}
     {tab==='p'&&(edit?<Form key={edit.id??'new'} p={edit} flash={flash} done={()=>{setEdit(null);reload()}} cancel={()=>setEdit(null)}/>:<>
       <button className={btn+' mb-4'} onClick={()=>setEdit({})}>Agregar perfume</button>

@@ -1,8 +1,8 @@
 import {useEffect,useMemo,useState} from 'react';
 import {Admin} from './Admin';
-import {CATS,Product,Settings,loadAll,money,useCart,wa,enOferta,precio,Promo} from './lib';
+import {CATS,Product,Settings,loadAll,money,useCart,wa,enOferta,precio,Promo,Regalo,conRegalo,deviceId,sb} from './lib';
 import {CartPanel,Detail,Price} from './Extras';
-import {Countdown,GorroP,Snow,useNavidad} from './Navidad';
+import {Countdown,GorroP,RegaloBanner,Snow,useNavidad} from './Navidad';
 import {Timer} from './Ofertas';
 
 const sel='border border-neutral-300 bg-white px-3 py-3 text-base';
@@ -26,28 +26,40 @@ function Card({p,s,open,add}:{p:Product;s:Settings;open:(p:Product)=>void;add:(i
   </article>;
 }
 
+function Proximo({p,v,open}:{p:Product;v:Promo;open:(p:Product)=>void}){
+  return <article className="group cursor-pointer" onClick={()=>open(p)}>
+    <div className="aspect-[3/4] overflow-hidden bg-neutral-100">{p.images[0]&&<img src={p.images[0]} alt={p.name} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/>}</div>
+    <p className="mt-3 text-sm text-neutral-500">{p.brand}</p>
+    <h3 className="font-serif text-xl font-semibold leading-tight">{p.name}</h3>
+    <p className="mt-2 text-sm text-neutral-500 line-through">{money(p.price)}</p>
+    <p className="font-medium text-red-700">{money(v.prices[p.id])} <span className="text-sm font-normal text-neutral-600">desde el {new Date(v.starts_at as string).toLocaleDateString('es-AR',{day:'numeric',month:'long'})}</span></p>
+  </article>;
+}
+
 function Shop(){
-  const[d,setD]=useState<{products:Product[];settings:Settings;vig:Promo[]}|null>(null);
-  const[err,setErr]=useState(false),[menu,setMenu]=useState(false);
+  const[d,setD]=useState<{products:Product[];settings:Settings;vig:Promo[];prox:Promo[]}|null>(null);
+  const[err,setErr]=useState(false),[menu,setMenu]=useState(false),[reg,setReg]=useState<Regalo|null>(null);
   const[q,setQ]=useState(''),[cat,setCat]=useState(''),[brand,setBrand]=useState(''),[sort,setSort]=useState('');
   const cart=useCart(),[open,setOpen]=useState<Product|null>(null),[cartOpen,setCartOpen]=useState(false);
   const nav=useNavidad();
   useEffect(()=>{loadAll().then(x=>{setD(x);document.title=x.settings.store_name}).catch(()=>setErr(true))},[]);
-  const list=useMemo(()=>(d?.products??[]).filter(p=>(p.name+' '+p.brand).toLowerCase().includes(q.toLowerCase())&&(!cat||p.categories.includes(cat)||(cat==='Ofertas'&&enOferta(p)))&&(!brand||p.brand===brand))
-    .sort((a,b)=>Number(b.featured)-Number(a.featured)||(sort==='asc'?precio(a)-precio(b):sort==='desc'?precio(b)-precio(a):0)),[d,q,cat,brand,sort]);
+  useEffect(()=>{const run=()=>{sb.rpc('reclamar_regalo',{dev:deviceId()}).then(({data})=>{if(data&&data.ok)setReg({percent:Number(data.percent),hasta:data.hasta})})};run();const ms=new Date('2026-12-25T00:00:00-03:00').getTime()-Date.now();if(ms<=0)return;const t=setTimeout(run,Math.min(ms,2147483647));return()=>clearTimeout(t)},[]);
+  const list=useMemo(()=>conRegalo(d?.products??[],reg).filter(p=>(p.name+' '+p.brand).toLowerCase().includes(q.toLowerCase())&&(!cat||p.categories.includes(cat)||(cat==='Ofertas'&&enOferta(p)))&&(!brand||p.brand===brand))
+    .sort((a,b)=>Number(b.featured)-Number(a.featured)||(sort==='asc'?precio(a)-precio(b):sort==='desc'?precio(b)-precio(a):0)),[d,reg,q,cat,brand,sort]);
   if(err)return <p className="p-10 text-center">No pudimos cargar el catálogo. Revisá tu conexión y recargá la página.</p>;
   if(!d)return <p className="p-10 text-center text-neutral-500">Cargando…</p>;
-  const{products:ps,settings:s,vig}=d;
+  const{settings:s,vig,prox}=d;const ps=conRegalo(d.products,reg);
   const brands=[...new Set(ps.map(p=>p.brand))].sort();
   const feat=ps.filter(p=>p.featured&&p.available).slice(0,4),news=ps.slice(0,4);
-  const bloques=vig.map(v=>({v,items:ps.filter(p=>p.available&&v.product_ids.includes(p.id))})).filter(b=>b.items.length>0);
+  const arma=(l:Promo[])=>l.map(v=>({v,items:ps.filter(p=>p.available&&v.product_ids.includes(p.id))})).filter(b=>b.items.length>0);
+  const bloques=arma(vig.filter(v=>v.tipo!=='descuento')),desc=arma(vig.filter(v=>v.tipo==='descuento')),proximos=arma(prox);
   const heroImg=(feat[0]??ps.find(p=>p.images[0]))?.images[0];
-  const links:[string,string][]=[...(bloques.length?[['Ofertas','#ofertas'] as [string,string]]:[]),['Inicio','#inicio'],['Destacados','#destacados'],['Novedades','#novedades'],['Catálogo','#catalogo'],['Contacto','#contacto']];
+  const links:[string,string][]=[...(bloques.length?[['Ofertas','#ofertas'] as [string,string]]:[]),['Inicio','#inicio'],...(desc.length+proximos.length?[['Descuentos','#descuentos'] as [string,string]]:[]),['Destacados','#destacados'],['Novedades','#novedades'],['Catálogo','#catalogo'],['Contacto','#contacto']];
   const ig=s.instagram.replace('@','');
   return <div id="inicio">
     {nav&&<Snow/>}
     {open&&<Detail p={open} s={s} onClose={()=>setOpen(null)} onAdd={cart.add}/>}
-    {cartOpen&&<CartPanel products={ps} cart={cart.c} setQty={cart.setQty} clear={cart.clear} s={s} onClose={()=>setCartOpen(false)}/>}
+    {cartOpen&&<CartPanel products={ps} cart={cart.c} setQty={cart.setQty} clear={cart.clear} s={s} nota={reg?`Incluye el descuento de Navidad del ${reg.percent}%`:undefined} onClose={()=>setCartOpen(false)}/>}
     <header className="sticky top-0 z-20 border-b border-neutral-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
         <a href="#inicio" className="flex items-center gap-2 font-serif text-2xl font-semibold">{nav&&<GorroP/>}{s.store_name}</a>
@@ -56,6 +68,7 @@ function Shop(){
       </div>
       {menu&&<nav className="flex flex-col border-t border-neutral-200 md:hidden">{links.map(([t,h])=><a key={h} href={h} onClick={()=>setMenu(false)} className="px-4 py-4">{t}</a>)}</nav>}
     </header>
+    {reg&&<RegaloBanner percent={reg.percent} hasta={reg.hasta}/>}
     {bloques.map(({v,items},i)=><section key={v.id} id={i===0?'ofertas':undefined} className="mx-auto max-w-7xl px-4 pt-10"><div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h2 className="font-serif text-3xl font-semibold">{v.name}</h2>{v.ends_at&&<Timer to={v.ends_at}/>}</div><div className={grid}>{items.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></section>)}
     <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 md:grid-cols-2 md:py-20">
       <div>
@@ -68,6 +81,9 @@ function Shop(){
     </section>
     {nav&&<Countdown/>}
     
+    {(desc.length>0||proximos.length>0)&&<section id="descuentos" className="mx-auto max-w-7xl px-4 py-12"><h2 className="mb-6 font-serif text-3xl font-semibold">Descuentos</h2>
+      {desc.map(({v,items})=><div key={v.id} className="mb-10"><div className="mb-4 flex flex-wrap items-center justify-between gap-4"><h3 className="font-serif text-2xl">{v.name}</h3>{v.ends_at&&<Timer to={v.ends_at}/>}</div><div className={grid}>{items.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></div>)}
+      {proximos.map(({v,items})=><div key={v.id} className="mb-10"><div className="mb-4 flex flex-wrap items-center justify-between gap-4"><h3 className="font-serif text-2xl">{v.name} <span className="text-base text-neutral-500">(próximamente)</span></h3><Timer to={v.starts_at as string} label="Empieza en"/></div><div className={grid}>{items.map(p=><Proximo key={p.id} p={p} v={v} open={setOpen}/>)}</div></div>)}</section>}
     {feat.length>0&&<section id="destacados" className="mx-auto max-w-7xl px-4 py-12"><h2 className="mb-6 font-serif text-3xl font-semibold">Productos destacados</h2><div className={grid}>{feat.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></section>}
     {news.length>0&&<section id="novedades" className="mx-auto max-w-7xl px-4 py-12"><h2 className="mb-6 font-serif text-3xl font-semibold">Novedades</h2><div className={grid}>{news.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div></section>}
     <section id="catalogo" className="mx-auto max-w-7xl px-4 py-12">

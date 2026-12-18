@@ -25,8 +25,10 @@ export function Countdown(){
   const[now,setNow]=useState(Date.now());
   useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(t)},[]);
   const m=METAS.find(([,d])=>new Date(d).getTime()>now);
-  if(!m)return null;
+  if(!m)return <section className="bg-black px-4 py-8 text-center font-serif text-2xl text-white">¡Feliz Año Nuevo!</section>;
   const ms=new Date(m[1]).getTime()-now;
   const box=(n:number,l:string)=><div className="w-16 rounded bg-white/15 py-2 text-center"><div className="text-2xl font-semibold">{String(n).padStart(2,'0')}</div><div className="text-xs">{l}</div></div>;
-  return <section className="bg-black px-4 py-8 text-center text-white"><p className="font-serif text-2xl">Faltan para {m[0]}</p><div className="mt-4 flex justify-center gap-3">{box(Math.floor(ms/864e5),'días')}{box(Math.floor(ms/36e5)%24,'horas')}{box(Math.floor(ms/6e4)%60,'min')}{box(Math.floor(ms/1e3)%60,'seg')}</div></section>;
+  return <section className="bg-black px-4 py-8 text-center text-white"><p className="font-serif text-2xl">{now>=new Date(METAS[0][1]).getTime()&&'¡Feliz Navidad! '}Faltan para {m[0]}</p><div className="mt-4 flex justify-center gap-3">{box(Math.floor(ms/864e5),'días')}{box(Math.floor(ms/36e5)%24,'horas')}{box(Math.floor(ms/6e4)%60,'min')}{box(Math.floor(ms/1e3)%60,'seg')}</div></section>;
 }
+
+export const RegaloBanner=({percent,hasta}:{percent:number;hasta:string})=><div className="bg-green-800 px-4 py-3 text-center text-white">🎁 ¡Feliz Navidad! Sos de las primeras personas en entrar: tenés {percent}% de descuento en todo hasta el {new Date(hasta).toLocaleString('es-AR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}.</div>;

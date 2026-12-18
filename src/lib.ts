@@ -13,7 +13,8 @@ export async function loadAll(){
   const promos=(r.error?[]:r.data) as Promo[];
   const vig=promos.filter(promoVigente);
   const products=(p.data as Product[]).map(x=>{const o=vig.map(v=>Number(v.prices?.[x.id])).filter(n=>n>0&&n<x.price);return{...x,offer_price:o.length?Math.min(...o):null}});
-  return{products,settings:s.data as Settings,promos,vig};
+  const prox=promos.filter(proxima);
+  return{products,settings:s.data as Settings,promos,vig,prox};
 }
 
 export function useCart(){
@@ -25,5 +26,9 @@ export function useCart(){
 }
 export const enOferta=(p:Product)=>p.offer_price!=null&&p.offer_price>0&&p.offer_price<p.price;
 export const precio=(p:Product)=>enOferta(p)?(p.offer_price as number):p.price;
-export type Promo={id:string;name:string;prices:Record<string,number>;ends_at:string|null;active:boolean;product_ids:string[]};
-export const promoVigente=(x:Promo)=>x.active&&(!x.ends_at||new Date(x.ends_at).getTime()>Date.now());
+export type Promo={id:string;name:string;prices:Record<string,number>;tipo?:string;starts_at?:string|null;ends_at:string|null;active:boolean;product_ids:string[]};
+export const promoVigente=(x:Promo)=>x.active&&(!x.starts_at||new Date(x.starts_at).getTime()<=Date.now())&&(!x.ends_at||new Date(x.ends_at).getTime()>Date.now());
+export const proxima=(x:Promo)=>x.active&&!!x.starts_at&&new Date(x.starts_at).getTime()>Date.now()&&(!x.ends_at||new Date(x.ends_at).getTime()>Date.now());
+export type Regalo={percent:number;hasta:string};
+export const conRegalo=(ps:Product[],g:Regalo|null)=>g?ps.map(p=>{const o=Math.round(p.price*(1-g.percent/100));return o<precio(p)?{...p,offer_price:o}:p}):ps;
+export const deviceId=()=>{try{let v=localStorage.getItem('dev');if(!v){v=crypto.randomUUID();localStorage.setItem('dev',v)}return v}catch{return crypto.randomUUID()}};

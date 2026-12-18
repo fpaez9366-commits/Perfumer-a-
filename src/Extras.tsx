@@ -32,10 +32,10 @@ export function Detail({p,s,onClose,onAdd}:{p:Product;s:Settings;onClose:()=>voi
   </div>;
 }
 
-export function CartPanel({products,cart,setQty,clear,s,onClose}:{products:Product[];cart:Record<string,number>;setQty:(id:string,n:number)=>void;clear:()=>void;s:Settings;onClose:()=>void}){
+export function CartPanel({products,cart,setQty,clear,s,onClose,nota}:{nota?:string;products:Product[];cart:Record<string,number>;setQty:(id:string,n:number)=>void;clear:()=>void;s:Settings;onClose:()=>void}){
   const rows=products.filter(p=>cart[p.id]&&p.available);
   const total=rows.reduce((a,p)=>a+precio(p)*cart[p.id],0);
-  const msg=`Hola, quiero hacer este pedido:\n${rows.map(p=>`• ${cart[p.id]} x ${p.name} (${p.brand}) - ${money(precio(p)*cart[p.id])}`).join('\n')}\nTotal: ${money(total)}`;
+  const msg=`Hola, quiero hacer este pedido:\n${rows.map(p=>`• ${cart[p.id]} x ${p.name} (${p.brand}) - ${money(precio(p)*cart[p.id])}`).join('\n')}\nTotal: ${money(total)}${nota?'\n'+nota:''}`;
   return <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
     <aside onClick={e=>e.stopPropagation()} className="flex h-full w-full max-w-md flex-col bg-white p-4">
       <div className="flex items-center justify-between"><h2 className="font-serif text-2xl font-semibold">Tu carrito</h2><button onClick={onClose} className="px-3 py-2">✕</button></div>
