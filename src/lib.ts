@@ -26,10 +26,11 @@ export function useCart(){
 }
 export const enOferta=(p:Product)=>p.offer_price!=null&&p.offer_price>0&&p.offer_price<p.price;
 export const precio=(p:Product)=>enOferta(p)?(p.offer_price as number):p.price;
-export type Promo={id:string;name:string;prices:Record<string,number>;tipo?:string;starts_at?:string|null;images?:string[];ends_at:string|null;active:boolean;product_ids:string[]};
+export type Promo={id:string;name:string;prices:Record<string,number>;tipo?:string;starts_at?:string|null;images?:string[];precio?:number|null;orig?:number;ends_at:string|null;active:boolean;product_ids:string[]};
 export const promoVigente=(x:Promo)=>x.active&&(!x.starts_at||new Date(x.starts_at).getTime()<=Date.now())&&(!x.ends_at||new Date(x.ends_at).getTime()>Date.now());
 export const proxima=(x:Promo)=>x.active&&!!x.starts_at&&new Date(x.starts_at).getTime()>Date.now()&&(!x.ends_at||new Date(x.ends_at).getTime()>Date.now());
 export type Regalo={percent:number;hasta:string};
 export const conRegalo=(ps:Product[],g:Regalo|null)=>g?ps.map(p=>{const o=Math.ceil(p.price*(100-g.percent)/100);return o<precio(p)?{...p,offer_price:o,regalo:g.percent}:p}):ps;
 export const deviceId=()=>{try{let v=localStorage.getItem('dev');if(!v){v=crypto.randomUUID();localStorage.setItem('dev',v)}return v}catch{return crypto.randomUUID()}};
 export async function track(tipo:string,ref?:string){try{const{data}=await sb.auth.getSession();if(data.session)return;await sb.from('eventos').insert({tipo,ref:ref??null,device:deviceId()})}catch{}}
+export const packsConRegalo=(l:Promo[],g:Regalo|null)=>g?l.map(v=>Number(v.precio)>0?{...v,orig:Number(v.precio),precio:Math.ceil(Number(v.precio)*(100-g.percent)/100)}:v):l;
