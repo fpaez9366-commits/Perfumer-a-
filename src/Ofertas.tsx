@@ -36,7 +36,7 @@ export function AdminOfertas({tipo,items,promos,flash,reload}:{tipo:'oferta'|'de
 }
 
 function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[];flash:(t:string)=>void;done:()=>void;cancel:()=>void}){
-  const[f,setF]=useState({name:p.name??'',precio:String(Object.values(p.prices??{})[0]??''),ends:p.ends_at?toLocal(p.ends_at):'',starts:p.starts_at?toLocal(p.starts_at):'',active:p.active??true,images:p.images??[],ids:p.product_ids??[]});
+  const[f,setF]=useState({name:p.name??'',precio:String(p.precio??Object.values(p.prices??{})[0]??''),ends:p.ends_at?toLocal(p.ends_at):'',starts:p.starts_at?toLocal(p.starts_at):'',active:p.active??true,images:p.images??[],ids:p.product_ids??[]});
   const[busy,setBusy]=useState(false);
   const subir=async(files:FileList|null)=>{if(!files)return;setBusy(true);try{const urls:string[]=[];for(const file of Array.from(files)){const path=`${crypto.randomUUID()}.jpg`;const{error}=await sb.storage.from('perfumes').upload(path,await shrink(file),{contentType:'image/jpeg'});if(error)throw error;urls.push(sb.storage.from('perfumes').getPublicUrl(path).data.publicUrl)}setF(x=>({...x,images:[...x.images,...urls]}))}catch(e){flash('Error al subir la foto: '+(e as Error).message)}setBusy(false)};
   const toggle=(id:string)=>setF(x=>({...x,ids:x.ids.includes(id)?x.ids.filter(i=>i!==id):[...x.ids,id]}));
