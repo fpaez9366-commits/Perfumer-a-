@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState} from 'react';
 import {Admin} from './Admin';
-import {CATS,Product,Settings,loadAll,money,useCart,wa,enOferta,precio,Promo,Regalo,conRegalo,deviceId,sb,track,packsConRegalo,gruposDe} from './lib';
+import {esMisterio,CATS,Product,Settings,loadAll,money,useCart,wa,enOferta,precio,Promo,Regalo,conRegalo,deviceId,sb,track,packsConRegalo,gruposDe} from './lib';
 import {CartPanel,Detail,PackPicker,Price} from './Extras';
 import {Countdown,GorroP,RegaloBanner,Snow,useNavidad} from './Navidad';
 import {PromoImgs,Timer} from './Ofertas';
@@ -27,13 +27,15 @@ function Card({p,s,open,add}:{p:Product;s:Settings;open:(p:Product)=>void;add:(i
   </article>;
 }
 
-function Pack({v,s,onPick}:{v:Promo;s:Settings;onPick:()=>void}){
+function Pack({v,s,hay,onPick,onAzar,onAdd}:{v:Promo;s:Settings;hay:boolean;onPick:()=>void;onAzar:()=>void;onAdd:()=>void}){
   const msg=`Hola, quiero la oferta ${v.name} (${money(Number(v.precio))}). Quiero elegir mis perfumes.`;
   return <div className="max-w-md border border-neutral-200 p-6">
     {v.orig!=null&&<p className="text-neutral-400 line-through">{money(v.orig)}</p>}
     <p className="font-serif text-4xl font-semibold text-red-700">{money(Number(v.precio))}</p>
-    {gruposDe(v).some(g=>g.cantidad>0)&&<p className="mt-1 text-sm text-neutral-600">Elegís: {gruposDe(v).filter(g=>g.cantidad>0).map(g=>g.cantidad+' '+g.nombre).join(' + ')}</p>}
-    <button onClick={onPick} className="mt-4 block w-full bg-black py-3 text-white">Elegir mis perfumes</button>
+    {gruposDe(v).some(g=>g.cantidad>0)&&<p className="mt-1 text-sm text-neutral-600">{esMisterio(v)?'Lleva':'Elegís'}: {gruposDe(v).filter(g=>g.cantidad>0).map(g=>g.cantidad+' '+g.nombre).join(' + ')}{esMisterio(v)?' (sorpresa)':''}</p>}
+    {esMisterio(v)?(hay?<button onClick={onAdd} className="mt-4 block w-full bg-black py-3 text-white">Agregar al carrito</button>:<p className="mt-4 bg-neutral-100 py-3 text-center">Agotada</p>)
+    :<><button onClick={onPick} className="mt-4 block w-full bg-black py-3 text-white">Elegir mis perfumes</button>
+    <button onClick={onAzar} className="mt-2 block w-full border border-red-700 py-3 text-red-700">🎁 Misterioso: que me toquen al azar</button></>}
     {s.whatsapp&&<a href={wa(s,msg)} target="_blank" rel="noreferrer" className="mt-2 block border border-black py-3 text-center">Consultar por WhatsApp</a>}
   </div>;
 }
@@ -52,7 +54,7 @@ function Shop(){
   const[d,setD]=useState<{products:Product[];settings:Settings;vig:Promo[];prox:Promo[]}|null>(null);
   const[err,setErr]=useState(false),[menu,setMenu]=useState(false),[reg,setReg]=useState<Regalo|null>(null);
   const[q,setQ]=useState(''),[cat,setCat]=useState(''),[brand,setBrand]=useState(''),[sort,setSort]=useState('');
-  const cart=useCart(),[open,setOpen]=useState<Product|null>(null),[cartOpen,setCartOpen]=useState(false),[pick,setPick]=useState<Promo|null>(null);
+  const cart=useCart(),[open,setOpen]=useState<Product|null>(null),[cartOpen,setCartOpen]=useState(false),[pick,setPick]=useState<Promo|null>(null),[azar,setAzar]=useState(false);
   const nav=useNavidad();
   useEffect(()=>{loadAll().then(x=>{setD(x);document.title=x.settings.store_name}).catch(()=>setErr(true))},[]);
   useEffect(()=>{const run=()=>{sb.rpc('reclamar_regalo',{dev:deviceId()}).then(({data})=>{if(data&&data.ok)setReg({percent:Number(data.percent),hasta:data.hasta})})};run();const ms=new Date('2026-12-25T00:00:00-03:00').getTime()-Date.now();if(ms<=0)return;const t=setTimeout(run,Math.min(ms,2147483647));return()=>clearTimeout(t)},[]);
@@ -65,7 +67,7 @@ function Shop(){
   const{settings:s,vig:vig0,prox}=d;const vig=packsConRegalo(vig0,reg);const ps=conRegalo(d.products,reg);
   const brands=[...new Set(ps.map(p=>p.brand))].sort();
   const feat=ps.filter(p=>p.featured&&p.available).slice(0,4),news=ps.slice(0,4);
-  const arma=(l:Promo[])=>l.map(v=>({v,items:ps.filter(p=>p.available&&v.product_ids.includes(p.id))})).filter(b=>b.items.length>0);
+  const arma=(l:Promo[])=>l.map(v=>({v,items:ps.filter(p=>p.available&&v.product_ids.includes(p.id))})).filter(b=>b.items.length>0||esMisterio(b.v));
   const bloques=arma(vig.filter(v=>v.tipo!=='descuento')),desc=arma(vig.filter(v=>v.tipo==='descuento')),proximos=arma(prox);
   const heroImg=(feat[0]??ps.find(p=>p.images[0]))?.images[0];
   const links:[string,string][]=[...(bloques.length?[['Ofertas','#ofertas'] as [string,string]]:[]),['Inicio','#inicio'],...(desc.length+proximos.length?[['Descuentos','#descuentos'] as [string,string]]:[]),['Destacados','#destacados'],['Novedades','#novedades'],['Catálogo','#catalogo'],['Contacto','#contacto']];
@@ -73,7 +75,7 @@ function Shop(){
   return <div id="inicio">
     {nav&&<Snow/>}
     {open&&<Detail p={open} s={s} onClose={()=>setOpen(null)} onAdd={cart.add}/>}
-    {pick&&<PackPicker v={pick} items={ps.filter(p=>p.available&&pick.product_ids.includes(p.id))} onClose={()=>setPick(null)} onConfirm={g=>{cart.addPack(pick.id,g);setPick(null);setCartOpen(true)}}/>}
+    {pick&&<PackPicker key={pick.id+String(azar)} azar={azar} v={pick} items={ps.filter(p=>p.available&&pick.product_ids.includes(p.id))} onClose={()=>setPick(null)} onConfirm={g=>{cart.addPack(pick.id,g);setPick(null);setCartOpen(true)}}/>}
     {cartOpen&&<CartPanel lines={Object.entries(cart.pk).map(([key,x])=>({key,promo:vig.find(v=>v.id===x.promo) as Promo,ids:x.ids,g:x.g})).filter(l=>l.promo)} rmPack={cart.rmPack} products={ps} cart={cart.c} setQty={cart.setQty} clear={cart.clear} s={s} nota={reg?`Incluye el descuento de Navidad del ${reg.percent}%`:undefined} onClose={()=>setCartOpen(false)}/>}
     <header className="sticky top-0 z-20 border-b border-neutral-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
@@ -84,7 +86,7 @@ function Shop(){
       {menu&&<nav className="flex flex-col border-t border-neutral-200 md:hidden">{links.map(([t,h])=><a key={h} href={h} onClick={()=>setMenu(false)} className="px-4 py-4">{t}</a>)}</nav>}
     </header>
     {reg&&<RegaloBanner percent={reg.percent} hasta={reg.hasta}/>}
-    {bloques.map(({v,items},i)=><section key={v.id} id={i===0?'ofertas':undefined} className="mx-auto max-w-7xl px-4 pt-10"><div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h2 className="font-serif text-3xl font-semibold">{v.name}</h2>{v.ends_at&&<Timer to={v.ends_at}/>}</div><PromoImgs imgs={v.images}/>{Number(v.precio)>0?<Pack v={v} s={s} onPick={()=>setPick(v)}/>:<div className={grid}>{items.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div>}</section>)}
+    {bloques.map(({v,items},i)=><section key={v.id} id={i===0?'ofertas':undefined} className="mx-auto max-w-7xl px-4 pt-10"><div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h2 className="font-serif text-3xl font-semibold">{v.name}</h2>{v.ends_at&&<Timer to={v.ends_at}/>}</div><PromoImgs imgs={v.images}/>{Number(v.precio)>0?<Pack v={v} s={s} hay={gruposDe(v).every(g=>ps.filter(p=>p.available&&p.categories.includes(g.nombre)).length>=g.cantidad)} onAdd={()=>{cart.addPack(v.id,gruposDe(v).map(()=>[]));setCartOpen(true)}} onPick={()=>{setAzar(false);setPick(v)}} onAzar={()=>{setAzar(true);setPick(v)}}/>:<div className={grid}>{items.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div>}</section>)}
     <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 md:grid-cols-2 md:py-20">
       <div>
         {nav&&<p className="mb-3 text-red-700">Felices fiestas</p>}

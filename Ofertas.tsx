@@ -1,5 +1,5 @@
 import {FormEvent,useEffect,useState} from 'react';
-import {Product,Promo,money,promoVigente,sb} from './lib';
+import {Product,Promo,esMisterio,money,promoVigente,sb} from './lib';
 
 const inp='w-full border border-neutral-300 px-3 py-3 text-base outline-none focus:border-black';
 const btn='bg-black px-4 py-3 text-sm text-white disabled:opacity-50';
@@ -29,14 +29,14 @@ export function AdminOfertas({tipo,items,promos,flash,reload}:{tipo:'oferta'|'de
     {!lista.length&&<p className="py-10 text-center text-neutral-500">Todavía no creaste nada acá.</p>}
     <ul className="divide-y divide-neutral-200">{lista.map(x=><li key={x.id} className="flex flex-wrap items-center gap-3 py-3">
       <div className="min-w-0 flex-1"><p className="font-medium">{x.name}</p>
-        <p className="text-sm text-neutral-500">{x.precio?money(x.precio)+' · ':''}{x.product_ids.length} perfumes · {x.starts_at&&`empieza ${new Date(x.starts_at).toLocaleString('es-AR')} · `}{x.ends_at?`termina ${new Date(x.ends_at).toLocaleString('es-AR')}`:'sin fecha de fin'} · {promoVigente(x)?'Activa':(x.active&&x.starts_at&&new Date(x.starts_at).getTime()>Date.now()?'Programada':'Inactiva')}</p></div>
+        <p className="text-sm text-neutral-500">{x.precio?money(x.precio)+' · ':''}{esMisterio(x)?'Mystery Box · '+(x.grupos??[]).map(g=>g.cantidad+' '+g.nombre).join(' + '):x.product_ids.length+' perfumes'} · {x.starts_at&&`empieza ${new Date(x.starts_at).toLocaleString('es-AR')} · `}{x.ends_at?`termina ${new Date(x.ends_at).toLocaleString('es-AR')}`:'sin fecha de fin'} · {promoVigente(x)?'Activa':(x.active&&x.starts_at&&new Date(x.starts_at).getTime()>Date.now()?'Programada':'Inactiva')}</p></div>
       <div className="flex gap-2 text-sm"><button className="border border-neutral-300 px-3 py-2" onClick={()=>setE(x)}>Editar</button><button className="border border-red-300 px-3 py-2 text-red-700" onClick={()=>del(x)}>Eliminar</button></div>
     </li>)}</ul>
   </>;
 }
 
 function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[];flash:(t:string)=>void;done:()=>void;cancel:()=>void}){
-  const[f,setF]=useState({name:p.name??'',precio:String(p.precio??Object.values(p.prices??{})[0]??''),ends:p.ends_at?toLocal(p.ends_at):'',starts:p.starts_at?toLocal(p.starts_at):'',grupos:(p.grupos&&p.grupos.length?p.grupos:[{nombre:'Perfumes',cantidad:Number(p.cantidad)||0,ids:p.product_ids??[]}]).map(g=>({nombre:g.nombre,cant:String(g.cantidad||''),ids:g.ids})),active:p.active??true,images:p.images??[],ids:p.product_ids??[]});
+  const[f,setF]=useState({name:p.name??'',precio:String(p.precio??Object.values(p.prices??{})[0]??''),ends:p.ends_at?toLocal(p.ends_at):'',starts:p.starts_at?toLocal(p.starts_at):'',grupos:(p.grupos&&p.grupos.length?p.grupos:[{nombre:'Perfumes',cantidad:Number(p.cantidad)||0,ids:p.product_ids??[]}]).map(g=>({nombre:g.nombre,cant:String(g.cantidad||''),ids:g.ids})),active:p.active??true,images:p.images??[],ids:p.product_ids??[],azar:esMisterio(p as Promo),fr:String((p.grupos??[]).find(g=>g.nombre==='Frascos')?.cantidad??''),tu:String((p.grupos??[]).find(g=>g.nombre==='Tubitos')?.cantidad??'')});
   const[busy,setBusy]=useState(false);
   const subir=async(files:FileList|null)=>{if(!files)return;setBusy(true);try{const urls:string[]=[];for(const file of Array.from(files)){const path=`${crypto.randomUUID()}.jpg`;const{error}=await sb.storage.from('perfumes').upload(path,await shrink(file),{contentType:'image/jpeg'});if(error)throw error;urls.push(sb.storage.from('perfumes').getPublicUrl(path).data.publicUrl)}setF(x=>({...x,images:[...x.images,...urls]}))}catch(e){flash('Error al subir la foto: '+(e as Error).message)}setBusy(false)};
   const setG=(i:number,c:Partial<{nombre:string;cant:string;ids:string[]}>)=>setF(x=>({...x,grupos:x.grupos.map((g,k)=>k===i?{...g,...c}:g)}));
@@ -46,13 +46,15 @@ function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[]
     const pr=Number(f.precio);
     if(!(pr>0))return flash('Poné cuánto sale');
     const esO=(p.tipo??'oferta')==='oferta';
-    const ids=esO?[...new Set(f.grupos.flatMap(g=>g.ids))]:f.ids;
-    if(!ids.length)return flash('Elegí al menos un perfume');
-    if(esO){const mal=f.grupos.find(g=>!(Number(g.cant)>0)||g.ids.length<Number(g.cant));if(mal)return flash(`En "${mal.nombre||'el tipo'}": poné cuántos elige el cliente y tildá al menos esa cantidad de perfumes`)}
+    const mis=esO&&f.azar,nf=Number(f.fr||0),nt=Number(f.tu||0);
+    if(mis&&!(Number.isInteger(nf)&&Number.isInteger(nt)&&nf>=0&&nt>=0&&nf+nt>0))return flash('Poné cuántos frascos y cuántos tubitos lleva (al menos 1 en total)');
+    const ids=mis?[]:esO?[...new Set(f.grupos.flatMap(g=>g.ids))]:f.ids;
+    if(!mis&&!ids.length)return flash('Elegí al menos un perfume');
+    if(esO&&!mis){const mal=f.grupos.find(g=>!(Number(g.cant)>0)||g.ids.length<Number(g.cant));if(mal)return flash(`En "${mal.nombre||'el tipo'}": poné cuántos elige el cliente y tildá al menos esa cantidad de perfumes`)}
     const alto=(p.tipo??'oferta')==='oferta'?undefined:items.find(x=>f.ids.includes(x.id)&&pr>=x.price);
     if(alto)return flash('El precio tiene que ser menor al de '+alto.name+' ('+money(alto.price)+')');
     setBusy(true);
-    const row={name:f.name.trim(),prices:(p.tipo??'oferta')==='oferta'?{}:Object.fromEntries(f.ids.map(i=>[i,pr])),precio:(p.tipo??'oferta')==='oferta'?pr:null,cantidad:null,grupos:esO?f.grupos.map(g=>({nombre:g.nombre.trim()||'Perfumes',cantidad:Number(g.cant),ids:g.ids})):null,product_ids:ids,ends_at:f.ends?new Date(f.ends).toISOString():null,starts_at:f.starts?new Date(f.starts).toISOString():null,tipo:p.tipo??'oferta',images:f.images,active:f.active};
+    const row={name:f.name.trim(),prices:(p.tipo??'oferta')==='oferta'?{}:Object.fromEntries(f.ids.map(i=>[i,pr])),precio:(p.tipo??'oferta')==='oferta'?pr:null,cantidad:null,grupos:esO?(mis?[{nombre:'Frascos',cantidad:nf,ids:[],azar:true},{nombre:'Tubitos',cantidad:nt,ids:[],azar:true}].filter(g=>g.cantidad>0):f.grupos.map(g=>({nombre:g.nombre.trim()||'Perfumes',cantidad:Number(g.cant),ids:g.ids}))):null,product_ids:ids,ends_at:f.ends?new Date(f.ends).toISOString():null,starts_at:f.starts?new Date(f.starts).toISOString():null,tipo:p.tipo??'oferta',images:f.images,active:f.active};
     const{error}=p.id?await sb.from('promos').update(row).eq('id',p.id):await sb.from('promos').insert(row);
     setBusy(false);if(error)return flash('Error: '+error.message);flash('Guardado ✓');done();
   };
@@ -65,10 +67,15 @@ function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[]
     <label className="block text-sm"><span className="mb-1 block text-neutral-600">Termina el (para el temporizador; dejalo vacío si no tiene fin)</span><input className={inp} type="datetime-local" value={f.ends} onChange={e=>setF({...f,ends:e.target.value})}/></label>
     <div className="text-sm"><span className="mb-1 block text-neutral-600">Fotos (por ejemplo, tu imagen que dice el descuento)</span><input className={inp} type="file" accept="image/*" multiple onChange={e=>subir(e.target.files)}/><div className="mt-2 flex flex-wrap gap-2">{f.images.map(u=><div key={u} className="relative h-24 w-32 bg-neutral-100"><img src={u} alt="" className="h-full w-full object-cover"/><button type="button" aria-label="Quitar foto" className="absolute right-0 top-0 bg-black px-2 text-white" onClick={()=>setF({...f,images:f.images.filter(i=>i!==u)})}>✕</button></div>)}</div></div>
     <label className="flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={f.active} onChange={e=>setF({...f,active:e.target.checked})}/>Activa</label>
-    {t==='oferta'?<div className="space-y-6">
+    {t==='oferta'&&<label className="flex items-center gap-3 text-sm"><input type="checkbox" className="h-5 w-5" checked={f.azar} onChange={e=>setF({...f,azar:e.target.checked})}/>Mystery Box: el cliente no elige, los perfumes son sorpresa</label>}
+    {t==='oferta'&&f.azar?<div className="grid grid-cols-2 gap-3 text-sm">
+      <label><span className="mb-1 block text-neutral-600">Cuántos frascos</span><input className={inp} type="number" min="0" step="1" inputMode="numeric" value={f.fr} onChange={e=>setF({...f,fr:e.target.value})}/></label>
+      <label><span className="mb-1 block text-neutral-600">Cuántos tubitos</span><input className={inp} type="number" min="0" step="1" inputMode="numeric" value={f.tu} onChange={e=>setF({...f,tu:e.target.value})}/></label>
+    </div>:t==='oferta'?<div className="space-y-6">
       {f.grupos.map((g,i)=><div key={i} className="space-y-3 border border-neutral-200 p-4 text-sm">
         <div className="flex gap-2"><label className="flex-1"><span className="mb-1 block text-neutral-600">Tipo (ej: Tubitos, Frasco)</span><input className={inp} value={g.nombre} onChange={e=>setG(i,{nombre:e.target.value})}/></label><label className="w-32"><span className="mb-1 block text-neutral-600">Cuántos elige</span><input className={inp} type="number" min="1" inputMode="numeric" value={g.cant} onChange={e=>setG(i,{cant:e.target.value})}/></label></div>
         <div className="flex items-center justify-between"><span className="text-neutral-600">Perfumes entre los que elige ({g.ids.length})</span><span className="flex gap-2"><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setG(i,{ids:items.map(x=>x.id)})}>Todos</button><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setG(i,{ids:[]})}>Ninguno</button></span></div>
+        <div className="flex flex-wrap gap-2">{['Tubitos','Frascos'].map(c=><button key={c} type="button" className="border border-black px-3 py-2" onClick={()=>setG(i,{ids:items.filter(x=>x.categories.includes(c)).map(x=>x.id),...(g.nombre.trim()?{}:{nombre:c})})}>Solo {c} ({items.filter(x=>x.categories.includes(c)).length})</button>)}</div>
         <div className="max-h-72 divide-y divide-neutral-100 overflow-y-auto border border-neutral-300 px-3">{items.map(x=><label key={x.id} className="flex items-center gap-3 py-2"><input type="checkbox" className="h-5 w-5 shrink-0" checked={g.ids.includes(x.id)} onChange={()=>setG(i,{ids:g.ids.includes(x.id)?g.ids.filter(j=>j!==x.id):[...g.ids,x.id]})}/><img src={x.images[0]} alt="" className="h-12 w-9 shrink-0 bg-neutral-100 object-cover"/><span className="min-w-0 flex-1 truncate">{x.name}</span><span className="text-neutral-500">{money(x.price)}</span></label>)}</div>
         {f.grupos.length>1&&<button type="button" className="text-red-700" onClick={()=>setF({...f,grupos:f.grupos.filter((_,k)=>k!==i)})}>Quitar este tipo</button>}
       </div>)}

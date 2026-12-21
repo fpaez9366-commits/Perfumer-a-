@@ -2,7 +2,7 @@
 import {createClient} from '@supabase/supabase-js';
 import {useEffect,useState} from 'react';
 export const sb=createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_ANON_KEY);
-export const CATS=['Perfumes para hombre','Perfumes para mujer','Perfumes unisex','Perfumes árabes','Perfumes importados','Nuevos ingresos','Ofertas'];
+export const CATS=['Perfumes para hombre','Perfumes para mujer','Perfumes unisex','Perfumes árabes','Perfumes importados','Nuevos ingresos','Tubitos','Frascos','Ofertas'];
 export type Product={id:string;name:string;brand:string;price:number;offer_price:number|null;regalo?:number;description:string;categories:string[];images:string[];available:boolean;featured:boolean};
 export type Settings={store_name:string;whatsapp:string;instagram:string;phone:string;address:string;hours:string};
 export const money=(n:number)=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0}).format(n);
@@ -38,5 +38,6 @@ export const conRegalo=(ps:Product[],g:Regalo|null)=>g?ps.map(p=>{const o=Math.c
 export const deviceId=()=>{try{let v=localStorage.getItem('dev');if(!v){v=crypto.randomUUID();localStorage.setItem('dev',v)}return v}catch{return crypto.randomUUID()}};
 export async function track(tipo:string,ref?:string){try{const{data}=await sb.auth.getSession();if(data.session)return;await sb.from('eventos').insert({tipo,ref:ref??null,device:deviceId()})}catch{}}
 export const packsConRegalo=(l:Promo[],g:Regalo|null)=>g?l.map(v=>Number(v.precio)>0?{...v,orig:Number(v.precio),precio:Math.ceil(Number(v.precio)*(100-g.percent)/100)}:v):l;
-export type Grupo={nombre:string;cantidad:number;ids:string[]};
+export type Grupo={nombre:string;cantidad:number;ids:string[];azar?:boolean};
+export const esMisterio=(v:Promo)=>!!v.grupos&&v.grupos.length>0&&v.grupos.every(g=>g.azar);
 export const gruposDe=(v:Promo):Grupo[]=>v.grupos&&v.grupos.length?v.grupos:[{nombre:'Perfumes',cantidad:Number(v.cantidad)||0,ids:v.product_ids}];

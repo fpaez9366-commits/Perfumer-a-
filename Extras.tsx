@@ -36,7 +36,7 @@ export function CartPanel({products,cart,setQty,clear,s,onClose,nota,lines=[],rm
   const rows=products.filter(p=>cart[p.id]&&p.available);
   const total=rows.reduce((a,p)=>a+precio(p)*cart[p.id],0)+lines.reduce((a,l)=>a+Number(l.promo.precio),0);
   const nombres=(ids:string[])=>ids.length?products.filter(p=>ids.includes(p.id)).map(p=>p.name).join(' + '):'perfumes a elegir';
-  const detalle=(l:{promo:Promo;ids:string[];g?:string[][]})=>l.g?gruposDe(l.promo).map((gr,i)=>`${gr.nombre}: ${nombres(l.g?.[i]??[])}`).join(' · '):detalle(l);
+  const detalle=(l:{promo:Promo;ids:string[];g?:string[][]}):string=>l.g?gruposDe(l.promo).map((gr,i)=>gr.azar?`${gr.cantidad} ${gr.nombre} sorpresa`:`${gr.nombre}: ${nombres(l.g?.[i]??[])}`).join(' · '):nombres(l.ids);
   const msg=`Hola, quiero hacer este pedido:\n${rows.map(p=>`• ${cart[p.id]} x ${p.name} (${p.brand}) - ${money(precio(p)*cart[p.id])}`).join('\n')}${lines.map(l=>`\n• Oferta ${l.promo.name} (${detalle(l)}) - ${money(Number(l.promo.precio))}`).join('')}\nTotal: ${money(total)}${nota?'\n'+nota:''}`;
   return <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
     <aside onClick={e=>e.stopPropagation()} className="flex h-full w-full max-w-md flex-col bg-white p-4">
@@ -59,20 +59,21 @@ export function CartPanel({products,cart,setQty,clear,s,onClose,nota,lines=[],rm
   </div>;
 }
 
-export function PackPicker({v,items,onClose,onConfirm}:{v:Promo;items:Product[];onClose:()=>void;onConfirm:(g:string[][])=>void}){
+export function PackPicker({v,items,azar=false,onClose,onConfirm}:{v:Promo;items:Product[];azar?:boolean;onClose:()=>void;onConfirm:(g:string[][])=>void}){
   const gs=gruposDe(v);
-  const[sel,setSel]=useState<string[][]>(gs.map(()=>[]));
+  const sortear=():string[][]=>{const usados=new Set<string>();return gs.map(g=>{const pool=items.filter(p=>g.ids.includes(p.id)&&!usados.has(p.id)).map(p=>p.id);for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=pool[i];pool[i]=pool[j];pool[j]=t}const r=pool.slice(0,g.cantidad||1);r.forEach(id=>usados.add(id));return r})};
+  const[sel,setSel]=useState<string[][]>(()=>azar?sortear():gs.map(()=>[]));
   const toggle=(i:number,id:string)=>setSel(x=>x.map((a,k)=>k!==i?a:a.includes(id)?a.filter(j=>j!==id):(gs[i].cantidad&&a.length>=gs[i].cantidad?a:[...a,id])));
   const falta=gs.reduce((t,g,i)=>t+(g.cantidad?g.cantidad-sel[i].length:(sel[i].length?0:1)),0);
   return <div className="fixed inset-0 z-40 overflow-y-auto bg-white">
     <button onClick={onClose} className="fixed right-4 top-4 z-50 bg-black px-4 py-3 text-sm text-white">Cerrar ✕</button>
     <div className="mx-auto max-w-5xl p-4 pt-20">
-      <h2 className="font-serif text-3xl font-semibold">{v.name}</h2>
-      <p className="mt-1 text-neutral-600">{money(Number(v.precio))}</p>
+      <h2 className="font-serif text-3xl font-semibold">{azar?'🎁 ¡Te tocaron estos perfumes!':v.name}</h2>
+      <p className="mt-1 text-neutral-600">{azar&&v.name+' · '}{money(Number(v.precio))}</p>
       {gs.map((g,i)=><div key={i} className="mt-8">
-        <h3 className="font-serif text-2xl">{g.cantidad?`Elegí ${g.cantidad} ${g.nombre}`:`Elegí tus ${g.nombre}`} <span className="text-base text-neutral-500">({sel[i].length}{g.cantidad?`/${g.cantidad}`:''})</span></h3>
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{items.filter(p=>g.ids.includes(p.id)).map(p=><button key={p.id} onClick={()=>toggle(i,p.id)} className={`text-left ${sel[i].includes(p.id)?'ring-4 ring-black':'opacity-80'}`}><div className="aspect-[3/4] overflow-hidden bg-neutral-100">{p.images[0]&&<img src={p.images[0]} alt={p.name} loading="lazy" className="h-full w-full object-cover"/>}</div><p className="mt-1 text-sm">{sel[i].includes(p.id)?'✓ ':''}{p.name}</p></button>)}</div>
+        <h3 className="font-serif text-2xl">{azar?g.nombre:g.cantidad?`Elegí ${g.cantidad} ${g.nombre}`:`Elegí tus ${g.nombre}`} {!azar&&<span className="text-base text-neutral-500">({sel[i].length}{g.cantidad?`/${g.cantidad}`:''})</span>}</h3>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{items.filter(p=>g.ids.includes(p.id)&&(!azar||sel[i].includes(p.id))).map(p=><button key={p.id} disabled={azar} onClick={()=>toggle(i,p.id)} className={`text-left ${sel[i].includes(p.id)?'ring-4 ring-black':'opacity-80'}`}><div className="aspect-[3/4] overflow-hidden bg-neutral-100">{p.images[0]&&<img src={p.images[0]} alt={p.name} loading="lazy" className="h-full w-full object-cover"/>}</div><p className="mt-1 text-sm">{sel[i].includes(p.id)?'✓ ':''}{p.name}</p></button>)}</div>
       </div>)}
-      <div className="sticky bottom-0 mt-6 bg-white py-4"><button disabled={falta>0} onClick={()=>onConfirm(sel)} className="block w-full bg-black py-4 text-white disabled:opacity-40">{falta>0?(falta===1?'Te falta elegir 1 perfume':`Te faltan elegir ${falta} perfumes`):'Agregar al carrito'}</button></div>
+      <div className="sticky bottom-0 mt-6 flex gap-2 bg-white py-4">{azar&&<button onClick={()=>setSel(sortear())} className="border border-black px-4 py-4">Sortear de nuevo</button>}<button disabled={falta>0} onClick={()=>onConfirm(sel)} className="block flex-1 bg-black py-4 text-white disabled:opacity-40">{falta>0?(falta===1?'Te falta elegir 1 perfume':`Te faltan elegir ${falta} perfumes`):'Agregar al carrito'}</button></div>
     </div></div>;
 }
