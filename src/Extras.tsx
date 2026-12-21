@@ -32,28 +32,43 @@ export function Detail({p,s,onClose,onAdd}:{p:Product;s:Settings;onClose:()=>voi
   </div>;
 }
 
-export function CartPanel({products,cart,setQty,clear,s,onClose,nota,packs=[]}:{packs?:Promo[];nota?:string;products:Product[];cart:Record<string,number>;setQty:(id:string,n:number)=>void;clear:()=>void;s:Settings;onClose:()=>void}){
+export function CartPanel({products,cart,setQty,clear,s,onClose,nota,lines=[],rmPack}:{lines?:{key:string;promo:Promo;ids:string[]}[];rmPack?:(k:string)=>void;nota?:string;products:Product[];cart:Record<string,number>;setQty:(id:string,n:number)=>void;clear:()=>void;s:Settings;onClose:()=>void}){
   const rows=products.filter(p=>cart[p.id]&&p.available);
-  const prow=packs.filter(v=>cart[v.id]);
-  const total=rows.reduce((a,p)=>a+precio(p)*cart[p.id],0)+prow.reduce((a,v)=>a+Number(v.precio)*cart[v.id],0);
-  const msg=`Hola, quiero hacer este pedido:\n${rows.map(p=>`• ${cart[p.id]} x ${p.name} (${p.brand}) - ${money(precio(p)*cart[p.id])}`).join('\n')}${prow.map(v=>`\n• ${cart[v.id]} x Oferta ${v.name} (${products.filter(p=>v.product_ids.includes(p.id)).map(p=>p.name).join(' + ')}) - ${money(Number(v.precio)*cart[v.id])}`).join('')}\nTotal: ${money(total)}${nota?'\n'+nota:''}`;
+  const total=rows.reduce((a,p)=>a+precio(p)*cart[p.id],0)+lines.reduce((a,l)=>a+Number(l.promo.precio),0);
+  const nombres=(ids:string[])=>ids.length?products.filter(p=>ids.includes(p.id)).map(p=>p.name).join(' + '):'perfumes a elegir';
+  const msg=`Hola, quiero hacer este pedido:\n${rows.map(p=>`• ${cart[p.id]} x ${p.name} (${p.brand}) - ${money(precio(p)*cart[p.id])}`).join('\n')}${lines.map(l=>`\n• Oferta ${l.promo.name} (${nombres(l.ids)}) - ${money(Number(l.promo.precio))}`).join('')}\nTotal: ${money(total)}${nota?'\n'+nota:''}`;
   return <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
     <aside onClick={e=>e.stopPropagation()} className="flex h-full w-full max-w-md flex-col bg-white p-4">
       <div className="flex items-center justify-between"><h2 className="font-serif text-2xl font-semibold">Tu carrito</h2><button onClick={onClose} className="px-3 py-2">✕</button></div>
       <div className="mt-4 flex-1 divide-y divide-neutral-200 overflow-y-auto">
-        {!rows.length&&!prow.length&&<p className="py-10 text-center text-neutral-500">Todavía no agregaste perfumes.</p>}
-        {prow.map(v=><div key={v.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="font-medium">Oferta {v.name}</p><p className="text-sm text-neutral-500">{money(Number(v.precio))} · {products.filter(p=>v.product_ids.includes(p.id)).map(p=>p.name).join(' + ')}</p></div><div className="flex items-center gap-2"><button className="h-9 w-9 border border-neutral-300" onClick={()=>setQty(v.id,cart[v.id]-1)}>−</button><span>{cart[v.id]}</span><button className="h-9 w-9 border border-neutral-300" onClick={()=>setQty(v.id,cart[v.id]+1)}>+</button></div></div>)}
+        {!rows.length&&!lines.length&&<p className="py-10 text-center text-neutral-500">Todavía no agregaste perfumes.</p>}
+        {lines.map(l=><div key={l.key} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="font-medium">Oferta {l.promo.name}</p><p className="text-sm text-neutral-500">{money(Number(l.promo.precio))} · {nombres(l.ids)}</p></div><button className="px-3 py-2 text-sm text-neutral-500" onClick={()=>rmPack?.(l.key)}>Quitar</button></div>)}
         {rows.map(p=><div key={p.id} className="flex items-center gap-3 py-3">
           <img src={p.images[0]} alt="" className="h-16 w-12 bg-neutral-100 object-cover"/>
           <div className="min-w-0 flex-1"><p className="truncate font-medium">{p.name}</p><p className="text-sm text-neutral-500"><Price p={p}/></p></div>
           <div className="flex items-center gap-2"><button className="h-9 w-9 border border-neutral-300" onClick={()=>setQty(p.id,cart[p.id]-1)}>−</button><span>{cart[p.id]}</span><button className="h-9 w-9 border border-neutral-300" onClick={()=>setQty(p.id,cart[p.id]+1)}>+</button></div>
         </div>)}
       </div>
-      {rows.length+prow.length>0&&<div className="border-t border-neutral-200 pt-4">
+      {rows.length+lines.length>0&&<div className="border-t border-neutral-200 pt-4">
         <p className="mb-3 flex justify-between text-lg"><span>Total</span><span>{money(total)}</span></p>
         {s.whatsapp&&<a href={wa(s,msg)} target="_blank" rel="noreferrer" className="block bg-black py-4 text-center text-white">Enviar pedido por WhatsApp</a>}
         <button onClick={clear} className="mt-2 w-full py-3 text-sm text-neutral-500">Vaciar carrito</button>
       </div>}
     </aside>
   </div>;
+}
+
+export function PackPicker({v,items,onClose,onConfirm}:{v:Promo;items:Product[];onClose:()=>void;onConfirm:(ids:string[])=>void}){
+  const[sel,setSel]=useState<string[]>([]);
+  const n=Number(v.cantidad)||0;
+  const toggle=(id:string)=>setSel(x=>x.includes(id)?x.filter(i=>i!==id):(n&&x.length>=n?x:[...x,id]));
+  const ok=n?sel.length===n:sel.length>0;
+  return <div className="fixed inset-0 z-40 overflow-y-auto bg-white">
+    <button onClick={onClose} className="fixed right-4 top-4 z-50 bg-black px-4 py-3 text-sm text-white">Cerrar ✕</button>
+    <div className="mx-auto max-w-5xl p-4 pt-20">
+      <h2 className="font-serif text-3xl font-semibold">{v.name}</h2>
+      <p className="mt-1 text-neutral-600">{money(Number(v.precio))} · {n?`Elegí ${n} perfumes`:'Elegí tus perfumes'} ({sel.length}{n?`/${n}`:''})</p>
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{items.map(p=><button key={p.id} onClick={()=>toggle(p.id)} className={`text-left ${sel.includes(p.id)?'ring-4 ring-black':'opacity-80'}`}><div className="aspect-[3/4] overflow-hidden bg-neutral-100">{p.images[0]&&<img src={p.images[0]} alt={p.name} loading="lazy" className="h-full w-full object-cover"/>}</div><p className="mt-1 text-sm">{sel.includes(p.id)?'✓ ':''}{p.name}</p></button>)}</div>
+      <div className="sticky bottom-0 mt-6 bg-white py-4"><button disabled={!ok} onClick={()=>onConfirm(sel)} className="block w-full bg-black py-4 text-white disabled:opacity-40">Agregar al carrito</button></div>
+    </div></div>;
 }

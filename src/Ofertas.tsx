@@ -36,7 +36,7 @@ export function AdminOfertas({tipo,items,promos,flash,reload}:{tipo:'oferta'|'de
 }
 
 function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[];flash:(t:string)=>void;done:()=>void;cancel:()=>void}){
-  const[f,setF]=useState({name:p.name??'',precio:String(p.precio??Object.values(p.prices??{})[0]??''),ends:p.ends_at?toLocal(p.ends_at):'',starts:p.starts_at?toLocal(p.starts_at):'',active:p.active??true,images:p.images??[],ids:p.product_ids??[]});
+  const[f,setF]=useState({name:p.name??'',precio:String(p.precio??Object.values(p.prices??{})[0]??''),ends:p.ends_at?toLocal(p.ends_at):'',starts:p.starts_at?toLocal(p.starts_at):'',cant:String(p.cantidad??''),active:p.active??true,images:p.images??[],ids:p.product_ids??[]});
   const[busy,setBusy]=useState(false);
   const subir=async(files:FileList|null)=>{if(!files)return;setBusy(true);try{const urls:string[]=[];for(const file of Array.from(files)){const path=`${crypto.randomUUID()}.jpg`;const{error}=await sb.storage.from('perfumes').upload(path,await shrink(file),{contentType:'image/jpeg'});if(error)throw error;urls.push(sb.storage.from('perfumes').getPublicUrl(path).data.publicUrl)}setF(x=>({...x,images:[...x.images,...urls]}))}catch(e){flash('Error al subir la foto: '+(e as Error).message)}setBusy(false)};
   const toggle=(id:string)=>setF(x=>({...x,ids:x.ids.includes(id)?x.ids.filter(i=>i!==id):[...x.ids,id]}));
@@ -48,7 +48,7 @@ function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[]
     const alto=(p.tipo??'oferta')==='oferta'?undefined:items.find(x=>f.ids.includes(x.id)&&pr>=x.price);
     if(alto)return flash('El precio tiene que ser menor al de '+alto.name+' ('+money(alto.price)+')');
     setBusy(true);
-    const row={name:f.name.trim(),prices:(p.tipo??'oferta')==='oferta'?{}:Object.fromEntries(f.ids.map(i=>[i,pr])),precio:(p.tipo??'oferta')==='oferta'?pr:null,product_ids:f.ids,ends_at:f.ends?new Date(f.ends).toISOString():null,starts_at:f.starts?new Date(f.starts).toISOString():null,tipo:p.tipo??'oferta',images:f.images,active:f.active};
+    const row={name:f.name.trim(),prices:(p.tipo??'oferta')==='oferta'?{}:Object.fromEntries(f.ids.map(i=>[i,pr])),precio:(p.tipo??'oferta')==='oferta'?pr:null,cantidad:(p.tipo??'oferta')==='oferta'&&Number(f.cant)>0?Number(f.cant):null,product_ids:f.ids,ends_at:f.ends?new Date(f.ends).toISOString():null,starts_at:f.starts?new Date(f.starts).toISOString():null,tipo:p.tipo??'oferta',images:f.images,active:f.active};
     const{error}=p.id?await sb.from('promos').update(row).eq('id',p.id):await sb.from('promos').insert(row);
     setBusy(false);if(error)return flash('Error: '+error.message);flash('Guardado ✓');done();
   };
@@ -57,11 +57,12 @@ function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[]
     <h2 className="font-serif text-2xl font-semibold">{p.id?'Editar':'Crear'} {t}</h2>
     <label className="block text-sm"><span className="mb-1 block text-neutral-600">Nombre (ej: Dúo Especial)</span><input className={inp} required value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></label>
     <label className="block text-sm"><span className="mb-1 block text-neutral-600">{t==='oferta'?'Cuánto sale la oferta (precio total, ARS)':'Precio de cada perfume (ARS)'}</span><input className={inp} required type="number" min="1" inputMode="decimal" value={f.precio} onChange={e=>setF({...f,precio:e.target.value})}/></label>
+    {t==='oferta'&&<label className="block text-sm"><span className="mb-1 block text-neutral-600">Cuántos perfumes elige el cliente (dejalo vacío si puede elegir los que quiera)</span><input className={inp} type="number" min="1" inputMode="numeric" value={f.cant} onChange={e=>setF({...f,cant:e.target.value})}/></label>}
     {t==='descuento'&&<label className="block text-sm"><span className="mb-1 block text-neutral-600">Empieza el (los clientes lo ven como próximamente, con cronómetro)</span><input className={inp} type="datetime-local" value={f.starts} onChange={e=>setF({...f,starts:e.target.value})}/></label>}
     <label className="block text-sm"><span className="mb-1 block text-neutral-600">Termina el (para el temporizador; dejalo vacío si no tiene fin)</span><input className={inp} type="datetime-local" value={f.ends} onChange={e=>setF({...f,ends:e.target.value})}/></label>
     <div className="text-sm"><span className="mb-1 block text-neutral-600">Fotos (por ejemplo, tu imagen que dice el descuento)</span><input className={inp} type="file" accept="image/*" multiple onChange={e=>subir(e.target.files)}/><div className="mt-2 flex flex-wrap gap-2">{f.images.map(u=><div key={u} className="relative h-24 w-32 bg-neutral-100"><img src={u} alt="" className="h-full w-full object-cover"/><button type="button" aria-label="Quitar foto" className="absolute right-0 top-0 bg-black px-2 text-white" onClick={()=>setF({...f,images:f.images.filter(i=>i!==u)})}>✕</button></div>)}</div></div>
     <label className="flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={f.active} onChange={e=>setF({...f,active:e.target.checked})}/>Activa</label>
-    <div className="text-sm"><div className="mb-2 flex items-center justify-between"><span className="text-neutral-600">Perfumes que entran ({f.ids.length})</span>
+    <div className="text-sm"><div className="mb-2 flex items-center justify-between"><span className="text-neutral-600">{t==='oferta'?'Perfumes entre los que el cliente puede elegir':'Perfumes que entran'} ({f.ids.length})</span>
       <span className="flex gap-2"><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setF({...f,ids:items.map(x=>x.id)})}>Todos</button><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setF({...f,ids:[]})}>Ninguno</button></span></div>
       <div className="max-h-96 divide-y divide-neutral-100 overflow-y-auto border border-neutral-300 px-3">{items.map(x=><label key={x.id} className="flex items-center gap-3 py-2">
         <input type="checkbox" className="h-5 w-5 shrink-0" checked={f.ids.includes(x.id)} onChange={()=>toggle(x.id)}/>

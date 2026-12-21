@@ -22,11 +22,15 @@ export function useCart(){
   useEffect(()=>{try{localStorage.setItem('cart',JSON.stringify(c))}catch{}},[c]);
   const add=(id:string)=>{track('carrito',id);setC(x=>({...x,[id]:(x[id]||0)+1}))};
   const setQty=(id:string,n:number)=>setC(x=>{const y={...x};if(n>0)y[id]=n;else delete y[id];return y});
-  return{c,add,setQty,clear:()=>setC({})};
+  const[pk,setPk]=useState<Record<string,{promo:string;ids:string[]}>>(()=>{try{return JSON.parse(localStorage.getItem('packs')||'{}')}catch{return{}}});
+  useEffect(()=>{try{localStorage.setItem('packs',JSON.stringify(pk))}catch{}},[pk]);
+  const addPack=(promo:string,ids:string[])=>{track('carrito',promo);setPk(x=>({...x,[crypto.randomUUID()]:{promo,ids}}))};
+  const rmPack=(k:string)=>setPk(x=>{const y={...x};delete y[k];return y});
+  return{c,add,setQty,clear:()=>{setC({});setPk({})},pk,addPack,rmPack};
 }
 export const enOferta=(p:Product)=>p.offer_price!=null&&p.offer_price>0&&p.offer_price<p.price;
 export const precio=(p:Product)=>enOferta(p)?(p.offer_price as number):p.price;
-export type Promo={id:string;name:string;prices:Record<string,number>;tipo?:string;starts_at?:string|null;images?:string[];precio?:number|null;orig?:number;ends_at:string|null;active:boolean;product_ids:string[]};
+export type Promo={id:string;name:string;prices:Record<string,number>;tipo?:string;starts_at?:string|null;images?:string[];precio?:number|null;cantidad?:number|null;orig?:number;ends_at:string|null;active:boolean;product_ids:string[]};
 export const promoVigente=(x:Promo)=>x.active&&(!x.starts_at||new Date(x.starts_at).getTime()<=Date.now())&&(!x.ends_at||new Date(x.ends_at).getTime()>Date.now());
 export const proxima=(x:Promo)=>x.active&&!!x.starts_at&&new Date(x.starts_at).getTime()>Date.now()&&(!x.ends_at||new Date(x.ends_at).getTime()>Date.now());
 export type Regalo={percent:number;hasta:string};
