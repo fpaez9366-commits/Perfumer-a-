@@ -45,10 +45,10 @@ function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[]
     const pr=Number(f.precio);
     if(!(pr>0))return flash('Poné cuánto sale');
     if(!f.ids.length)return flash('Elegí al menos un perfume');
-    const alto=items.find(x=>f.ids.includes(x.id)&&pr>=x.price);
+    const alto=(p.tipo??'oferta')==='oferta'?undefined:items.find(x=>f.ids.includes(x.id)&&pr>=x.price);
     if(alto)return flash('El precio tiene que ser menor al de '+alto.name+' ('+money(alto.price)+')');
     setBusy(true);
-    const row={name:f.name.trim(),prices:Object.fromEntries(f.ids.map(i=>[i,pr])),product_ids:f.ids,ends_at:f.ends?new Date(f.ends).toISOString():null,starts_at:f.starts?new Date(f.starts).toISOString():null,tipo:p.tipo??'oferta',images:f.images,active:f.active};
+    const row={name:f.name.trim(),prices:(p.tipo??'oferta')==='oferta'?{}:Object.fromEntries(f.ids.map(i=>[i,pr])),precio:(p.tipo??'oferta')==='oferta'?pr:null,product_ids:f.ids,ends_at:f.ends?new Date(f.ends).toISOString():null,starts_at:f.starts?new Date(f.starts).toISOString():null,tipo:p.tipo??'oferta',images:f.images,active:f.active};
     const{error}=p.id?await sb.from('promos').update(row).eq('id',p.id):await sb.from('promos').insert(row);
     setBusy(false);if(error)return flash('Error: '+error.message);flash('Guardado ✓');done();
   };
