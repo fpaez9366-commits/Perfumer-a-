@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {Admin} from './Admin';
-import {CATS,Product,Settings,loadAll,money,useCart,wa,enOferta,precio,Promo,Regalo,conRegalo,deviceId,sb,track,packsConRegalo} from './lib';
-import {CartPanel,Detail,Price} from './Extras';
+import {CATS,Product,Settings,loadAll,money,useCart,wa,enOferta,precio,Promo,Regalo,conRegalo,deviceId,sb,track,packsConRegalo,gruposDe} from './lib';
+import {CartPanel,Detail,PackPicker,Price} from './Extras';
 import {Countdown,GorroP,RegaloBanner,Snow,useNavidad} from './Navidad';
 import {PromoImgs,Timer} from './Ofertas';
 import {OpinionesPublic} from './Stats';
@@ -27,16 +27,14 @@ function Card({p,s,open,add}:{p:Product;s:Settings;open:(p:Product)=>void;add:(i
   </article>;
 }
 
-function Pack({v,items,s,add,open}:{v:Promo;items:Product[];s:Settings;add:(id:string)=>void;open:(p:Product)=>void}){
-  const ok=items.length===v.product_ids.length,pr=Number(v.precio),tachado=v.orig??items.reduce((a,p)=>a+p.price,0);
-  const msg=`Hola, quiero la oferta ${v.name} (${money(pr)}): ${items.map(p=>p.name).join(' + ')}`;
-  return <div className="grid gap-6 md:grid-cols-[2fr_1fr]">
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{items.map(p=><div key={p.id} className="cursor-pointer" onClick={()=>open(p)}><div className="aspect-[3/4] overflow-hidden bg-neutral-100">{p.images[0]&&<img src={p.images[0]} alt={p.name} loading="lazy" className="h-full w-full object-cover"/>}</div><p className="mt-2 text-sm">{p.name}</p></div>)}</div>
-    <div className="self-start border border-neutral-200 p-6"><p className="text-sm text-neutral-500">Precio de la oferta</p>
-      {tachado>pr&&<p className="text-neutral-400 line-through">{money(tachado)}</p>}
-      <p className="font-serif text-4xl font-semibold text-red-700">{money(pr)}</p><p className="mt-1 text-sm text-neutral-500">Incluye {v.product_ids.length} perfumes</p>
-      {ok?<button onClick={()=>add(v.id)} className="mt-4 block w-full bg-black py-3 text-white">Agregar al carrito</button>:<p className="mt-4 bg-neutral-100 py-3 text-center">Agotada</p>}
-      {s.whatsapp&&<a href={wa(s,msg)} target="_blank" rel="noreferrer" className="mt-2 block border border-black py-3 text-center">Consultar por WhatsApp</a>}</div>
+function Pack({v,s,onPick}:{v:Promo;s:Settings;onPick:()=>void}){
+  const msg=`Hola, quiero la oferta ${v.name} (${money(Number(v.precio))}). Quiero elegir mis perfumes.`;
+  return <div className="max-w-md border border-neutral-200 p-6">
+    {v.orig!=null&&<p className="text-neutral-400 line-through">{money(v.orig)}</p>}
+    <p className="font-serif text-4xl font-semibold text-red-700">{money(Number(v.precio))}</p>
+    {gruposDe(v).some(g=>g.cantidad>0)&&<p className="mt-1 text-sm text-neutral-600">Elegís: {gruposDe(v).filter(g=>g.cantidad>0).map(g=>g.cantidad+' '+g.nombre).join(' + ')}</p>}
+    <button onClick={onPick} className="mt-4 block w-full bg-black py-3 text-white">Elegir mis perfumes</button>
+    {s.whatsapp&&<a href={wa(s,msg)} target="_blank" rel="noreferrer" className="mt-2 block border border-black py-3 text-center">Consultar por WhatsApp</a>}
   </div>;
 }
 
@@ -54,7 +52,7 @@ function Shop(){
   const[d,setD]=useState<{products:Product[];settings:Settings;vig:Promo[];prox:Promo[]}|null>(null);
   const[err,setErr]=useState(false),[menu,setMenu]=useState(false),[reg,setReg]=useState<Regalo|null>(null);
   const[q,setQ]=useState(''),[cat,setCat]=useState(''),[brand,setBrand]=useState(''),[sort,setSort]=useState('');
-  const cart=useCart(),[open,setOpen]=useState<Product|null>(null),[cartOpen,setCartOpen]=useState(false);
+  const cart=useCart(),[open,setOpen]=useState<Product|null>(null),[cartOpen,setCartOpen]=useState(false),[pick,setPick]=useState<Promo|null>(null);
   const nav=useNavidad();
   useEffect(()=>{loadAll().then(x=>{setD(x);document.title=x.settings.store_name}).catch(()=>setErr(true))},[]);
   useEffect(()=>{const run=()=>{sb.rpc('reclamar_regalo',{dev:deviceId()}).then(({data})=>{if(data&&data.ok)setReg({percent:Number(data.percent),hasta:data.hasta})})};run();const ms=new Date('2026-12-25T00:00:00-03:00').getTime()-Date.now();if(ms<=0)return;const t=setTimeout(run,Math.min(ms,2147483647));return()=>clearTimeout(t)},[]);
@@ -75,17 +73,18 @@ function Shop(){
   return <div id="inicio">
     {nav&&<Snow/>}
     {open&&<Detail p={open} s={s} onClose={()=>setOpen(null)} onAdd={cart.add}/>}
-    {cartOpen&&<CartPanel packs={vig.filter(v=>v.tipo!=='descuento'&&Number(v.precio)>0)} products={ps} cart={cart.c} setQty={cart.setQty} clear={cart.clear} s={s} nota={reg?`Incluye el descuento de Navidad del ${reg.percent}%`:undefined} onClose={()=>setCartOpen(false)}/>}
+    {pick&&<PackPicker v={pick} items={ps.filter(p=>p.available&&pick.product_ids.includes(p.id))} onClose={()=>setPick(null)} onConfirm={g=>{cart.addPack(pick.id,g);setPick(null);setCartOpen(true)}}/>}
+    {cartOpen&&<CartPanel lines={Object.entries(cart.pk).map(([key,x])=>({key,promo:vig.find(v=>v.id===x.promo) as Promo,ids:x.ids,g:x.g})).filter(l=>l.promo)} rmPack={cart.rmPack} products={ps} cart={cart.c} setQty={cart.setQty} clear={cart.clear} s={s} nota={reg?`Incluye el descuento de Navidad del ${reg.percent}%`:undefined} onClose={()=>setCartOpen(false)}/>}
     <header className="sticky top-0 z-20 border-b border-neutral-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
         <a href="#inicio" className="flex items-center gap-2 font-serif text-2xl font-semibold">{nav&&<GorroP/>}{s.store_name}</a>
         <nav className="hidden gap-8 text-sm md:flex">{links.map(([t,h])=><a key={h} href={h} className="hover:text-neutral-500">{t}</a>)}</nav>
-        <div className="flex items-center gap-1">{bloques.length>0&&<a href="#ofertas" className="px-3 py-2 text-sm font-medium text-red-700">Ofertas</a>}<button onClick={()=>setCartOpen(true)} className="px-3 py-2 text-sm">Carrito ({Object.values(cart.c).reduce((a,b)=>a+b,0)})</button><button className="p-2 md:hidden" aria-label="Menú" onClick={()=>setMenu(!menu)}>{menu?'✕':'☰'}</button></div>
+        <div className="flex items-center gap-1">{bloques.length>0&&<a href="#ofertas" className="px-3 py-2 text-sm font-medium text-red-700">Ofertas</a>}<button onClick={()=>setCartOpen(true)} className="px-3 py-2 text-sm">Carrito ({Object.values(cart.c).reduce((a,b)=>a+b,0)+Object.keys(cart.pk).length})</button><button className="p-2 md:hidden" aria-label="Menú" onClick={()=>setMenu(!menu)}>{menu?'✕':'☰'}</button></div>
       </div>
       {menu&&<nav className="flex flex-col border-t border-neutral-200 md:hidden">{links.map(([t,h])=><a key={h} href={h} onClick={()=>setMenu(false)} className="px-4 py-4">{t}</a>)}</nav>}
     </header>
     {reg&&<RegaloBanner percent={reg.percent} hasta={reg.hasta}/>}
-    {bloques.map(({v,items},i)=><section key={v.id} id={i===0?'ofertas':undefined} className="mx-auto max-w-7xl px-4 pt-10"><div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h2 className="font-serif text-3xl font-semibold">{v.name}</h2>{v.ends_at&&<Timer to={v.ends_at}/>}</div><PromoImgs imgs={v.images}/>{Number(v.precio)>0?<Pack v={v} items={items} s={s} add={cart.add} open={setOpen}/>:<div className={grid}>{items.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div>}</section>)}
+    {bloques.map(({v,items},i)=><section key={v.id} id={i===0?'ofertas':undefined} className="mx-auto max-w-7xl px-4 pt-10"><div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h2 className="font-serif text-3xl font-semibold">{v.name}</h2>{v.ends_at&&<Timer to={v.ends_at}/>}</div><PromoImgs imgs={v.images}/>{Number(v.precio)>0?<Pack v={v} s={s} onPick={()=>setPick(v)}/>:<div className={grid}>{items.map(p=><Card key={p.id} p={p} s={s} open={setOpen} add={cart.add}/>)}</div>}</section>)}
     <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 md:grid-cols-2 md:py-20">
       <div>
         {nav&&<p className="mb-3 text-red-700">Felices fiestas</p>}

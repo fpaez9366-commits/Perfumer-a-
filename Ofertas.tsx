@@ -36,19 +36,23 @@ export function AdminOfertas({tipo,items,promos,flash,reload}:{tipo:'oferta'|'de
 }
 
 function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[];flash:(t:string)=>void;done:()=>void;cancel:()=>void}){
-  const[f,setF]=useState({name:p.name??'',precio:String(p.precio??Object.values(p.prices??{})[0]??''),ends:p.ends_at?toLocal(p.ends_at):'',starts:p.starts_at?toLocal(p.starts_at):'',active:p.active??true,images:p.images??[],ids:p.product_ids??[]});
+  const[f,setF]=useState({name:p.name??'',precio:String(p.precio??Object.values(p.prices??{})[0]??''),ends:p.ends_at?toLocal(p.ends_at):'',starts:p.starts_at?toLocal(p.starts_at):'',grupos:(p.grupos&&p.grupos.length?p.grupos:[{nombre:'Perfumes',cantidad:Number(p.cantidad)||0,ids:p.product_ids??[]}]).map(g=>({nombre:g.nombre,cant:String(g.cantidad||''),ids:g.ids})),active:p.active??true,images:p.images??[],ids:p.product_ids??[]});
   const[busy,setBusy]=useState(false);
   const subir=async(files:FileList|null)=>{if(!files)return;setBusy(true);try{const urls:string[]=[];for(const file of Array.from(files)){const path=`${crypto.randomUUID()}.jpg`;const{error}=await sb.storage.from('perfumes').upload(path,await shrink(file),{contentType:'image/jpeg'});if(error)throw error;urls.push(sb.storage.from('perfumes').getPublicUrl(path).data.publicUrl)}setF(x=>({...x,images:[...x.images,...urls]}))}catch(e){flash('Error al subir la foto: '+(e as Error).message)}setBusy(false)};
+  const setG=(i:number,c:Partial<{nombre:string;cant:string;ids:string[]}>)=>setF(x=>({...x,grupos:x.grupos.map((g,k)=>k===i?{...g,...c}:g)}));
   const toggle=(id:string)=>setF(x=>({...x,ids:x.ids.includes(id)?x.ids.filter(i=>i!==id):[...x.ids,id]}));
   const save=async(ev:FormEvent)=>{
     ev.preventDefault();
     const pr=Number(f.precio);
     if(!(pr>0))return flash('Poné cuánto sale');
-    if(!f.ids.length)return flash('Elegí al menos un perfume');
+    const esO=(p.tipo??'oferta')==='oferta';
+    const ids=esO?[...new Set(f.grupos.flatMap(g=>g.ids))]:f.ids;
+    if(!ids.length)return flash('Elegí al menos un perfume');
+    if(esO){const mal=f.grupos.find(g=>!(Number(g.cant)>0)||g.ids.length<Number(g.cant));if(mal)return flash(`En "${mal.nombre||'el tipo'}": poné cuántos elige el cliente y tildá al menos esa cantidad de perfumes`)}
     const alto=(p.tipo??'oferta')==='oferta'?undefined:items.find(x=>f.ids.includes(x.id)&&pr>=x.price);
     if(alto)return flash('El precio tiene que ser menor al de '+alto.name+' ('+money(alto.price)+')');
     setBusy(true);
-    const row={name:f.name.trim(),prices:(p.tipo??'oferta')==='oferta'?{}:Object.fromEntries(f.ids.map(i=>[i,pr])),precio:(p.tipo??'oferta')==='oferta'?pr:null,product_ids:f.ids,ends_at:f.ends?new Date(f.ends).toISOString():null,starts_at:f.starts?new Date(f.starts).toISOString():null,tipo:p.tipo??'oferta',images:f.images,active:f.active};
+    const row={name:f.name.trim(),prices:(p.tipo??'oferta')==='oferta'?{}:Object.fromEntries(f.ids.map(i=>[i,pr])),precio:(p.tipo??'oferta')==='oferta'?pr:null,cantidad:null,grupos:esO?f.grupos.map(g=>({nombre:g.nombre.trim()||'Perfumes',cantidad:Number(g.cant),ids:g.ids})):null,product_ids:ids,ends_at:f.ends?new Date(f.ends).toISOString():null,starts_at:f.starts?new Date(f.starts).toISOString():null,tipo:p.tipo??'oferta',images:f.images,active:f.active};
     const{error}=p.id?await sb.from('promos').update(row).eq('id',p.id):await sb.from('promos').insert(row);
     setBusy(false);if(error)return flash('Error: '+error.message);flash('Guardado ✓');done();
   };
@@ -61,13 +65,22 @@ function PromoForm({p,items,flash,done,cancel}:{p:Partial<Promo>;items:Product[]
     <label className="block text-sm"><span className="mb-1 block text-neutral-600">Termina el (para el temporizador; dejalo vacío si no tiene fin)</span><input className={inp} type="datetime-local" value={f.ends} onChange={e=>setF({...f,ends:e.target.value})}/></label>
     <div className="text-sm"><span className="mb-1 block text-neutral-600">Fotos (por ejemplo, tu imagen que dice el descuento)</span><input className={inp} type="file" accept="image/*" multiple onChange={e=>subir(e.target.files)}/><div className="mt-2 flex flex-wrap gap-2">{f.images.map(u=><div key={u} className="relative h-24 w-32 bg-neutral-100"><img src={u} alt="" className="h-full w-full object-cover"/><button type="button" aria-label="Quitar foto" className="absolute right-0 top-0 bg-black px-2 text-white" onClick={()=>setF({...f,images:f.images.filter(i=>i!==u)})}>✕</button></div>)}</div></div>
     <label className="flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={f.active} onChange={e=>setF({...f,active:e.target.checked})}/>Activa</label>
-    <div className="text-sm"><div className="mb-2 flex items-center justify-between"><span className="text-neutral-600">Perfumes que entran ({f.ids.length})</span>
+    {t==='oferta'?<div className="space-y-6">
+      {f.grupos.map((g,i)=><div key={i} className="space-y-3 border border-neutral-200 p-4 text-sm">
+        <div className="flex gap-2"><label className="flex-1"><span className="mb-1 block text-neutral-600">Tipo (ej: Tubitos, Frasco)</span><input className={inp} value={g.nombre} onChange={e=>setG(i,{nombre:e.target.value})}/></label><label className="w-32"><span className="mb-1 block text-neutral-600">Cuántos elige</span><input className={inp} type="number" min="1" inputMode="numeric" value={g.cant} onChange={e=>setG(i,{cant:e.target.value})}/></label></div>
+        <div className="flex items-center justify-between"><span className="text-neutral-600">Perfumes entre los que elige ({g.ids.length})</span><span className="flex gap-2"><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setG(i,{ids:items.map(x=>x.id)})}>Todos</button><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setG(i,{ids:[]})}>Ninguno</button></span></div>
+        <div className="max-h-72 divide-y divide-neutral-100 overflow-y-auto border border-neutral-300 px-3">{items.map(x=><label key={x.id} className="flex items-center gap-3 py-2"><input type="checkbox" className="h-5 w-5 shrink-0" checked={g.ids.includes(x.id)} onChange={()=>setG(i,{ids:g.ids.includes(x.id)?g.ids.filter(j=>j!==x.id):[...g.ids,x.id]})}/><img src={x.images[0]} alt="" className="h-12 w-9 shrink-0 bg-neutral-100 object-cover"/><span className="min-w-0 flex-1 truncate">{x.name}</span><span className="text-neutral-500">{money(x.price)}</span></label>)}</div>
+        {f.grupos.length>1&&<button type="button" className="text-red-700" onClick={()=>setF({...f,grupos:f.grupos.filter((_,k)=>k!==i)})}>Quitar este tipo</button>}
+      </div>)}
+      <button type="button" className="border border-neutral-300 px-4 py-3 text-sm" onClick={()=>setF({...f,grupos:[...f.grupos,{nombre:'',cant:'',ids:[]}]})}>+ Agregar otro tipo (ej: 2 tubitos y 1 frasco)</button>
+    </div>:<><div className="text-sm"><div className="mb-2 flex items-center justify-between"><span className="text-neutral-600">{t==='oferta'?'Perfumes entre los que el cliente puede elegir':'Perfumes que entran'} ({f.ids.length})</span>
       <span className="flex gap-2"><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setF({...f,ids:items.map(x=>x.id)})}>Todos</button><button type="button" className="border border-neutral-300 px-3 py-2" onClick={()=>setF({...f,ids:[]})}>Ninguno</button></span></div>
       <div className="max-h-96 divide-y divide-neutral-100 overflow-y-auto border border-neutral-300 px-3">{items.map(x=><label key={x.id} className="flex items-center gap-3 py-2">
         <input type="checkbox" className="h-5 w-5 shrink-0" checked={f.ids.includes(x.id)} onChange={()=>toggle(x.id)}/>
         <img src={x.images[0]} alt="" className="h-12 w-9 shrink-0 bg-neutral-100 object-cover"/>
         <span className="min-w-0 flex-1 truncate">{x.name}</span><span className="text-neutral-500">{money(x.price)}</span>
       </label>)}</div></div>
+    </>}
     <div className="flex gap-2"><button className={btn} disabled={busy}>{busy?'Guardando…':'Guardar cambios'}</button><button type="button" className="border border-neutral-300 px-4 py-3 text-sm" onClick={cancel}>Cancelar</button></div>
   </form>;
 }
